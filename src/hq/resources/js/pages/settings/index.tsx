@@ -6,6 +6,7 @@ import {
     Receipt,
     ShieldCheck,
     SlidersHorizontal,
+    TriangleAlert,
     Users,
 } from 'lucide-react';
 import { PageHeader } from '@/components/master-data';
@@ -68,6 +69,14 @@ export const settingsSections: Section[] = [
         href: '/pengaturan/expense-types',
         icon: Receipt,
         permission: 'settings.manage',
+    },
+    {
+        title: 'Dokumen Gagal Sinkron',
+        description:
+            'Dokumen toko/gudang yang ditolak pusat; lihat isinya dan tandai sudah ditangani.',
+        href: '/sinkron/gagal',
+        icon: TriangleAlert,
+        permission: 'sync.manage',
     },
 ];
 

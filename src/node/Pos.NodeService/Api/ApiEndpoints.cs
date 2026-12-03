@@ -193,6 +193,12 @@ public static class ApiEndpoints
         api.MapGet("/sync/status", (SyncStatusService service, CancellationToken ct) => service.GetAsync(ct))
             .RequireAuthorization();
 
+        // Dokumen Gagal Sinkron (admin): what HQ refused, and "Kirim ulang".
+        var outbox = api.MapGroup("/sync/outbox").RequireAuthorization(Permissions.SyncManage);
+        outbox.MapGet("/failed", (OutboxAdminService service, CancellationToken ct) => service.ListAsync(ct));
+        outbox.MapPost("/{outboxId:long}/resend", (long outboxId, OutboxAdminService service, CancellationToken ct) =>
+            service.ResendAsync(outboxId, ct));
+
         return app;
     }
 

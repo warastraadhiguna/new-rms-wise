@@ -39,9 +39,9 @@ final class SystemSetup
     /** code => [name, permissions] — the node's defaults (DevSeeder) plus HQ_ADMIN for the web. */
     public const ROLES = [
         OwnerGuard::ROLE_CODE => ['Pemilik', ['*']],
-        'HQ_ADMIN' => ['Admin pusat', ['hq.access', 'master.view', 'master.edit', 'users.manage', 'settings.manage', 'stock.view']],
+        'HQ_ADMIN' => ['Admin pusat', ['hq.access', 'master.view', 'master.edit', 'users.manage', 'settings.manage', 'stock.view', 'sync.manage']],
         'STORE_ADMIN' => ['Admin toko / supervisor', ['shift.open', 'shift.close', 'shift.share', 'sale.create', 'sale.discount.override',
-            'sale.line.delete', 'discount.max:100', 'stock.view', 'stock.transfer', 'sale.history', 'sale.void', 'sale.return.late']],
+            'sale.line.delete', 'discount.max:100', 'stock.view', 'stock.transfer', 'sale.history', 'sale.void', 'sale.return.late', 'sync.manage']],
         'CASHIER' => ['Kasir', ['shift.open', 'sale.create']],
         'WAREHOUSE_STAFF' => ['Staf gudang', ['stock.view', 'stock.transfer']],
     ];

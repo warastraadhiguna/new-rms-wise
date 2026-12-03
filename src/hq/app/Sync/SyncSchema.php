@@ -20,6 +20,36 @@ final class SyncSchema
     /** @var array<string, list<string>> */
     private array $columns = [];
 
+    /** @var array<string, list<array{column: string, table: string, key: string}>> */
+    private array $foreignKeys = [];
+
+    /**
+     * The table's foreign keys: column → referenced table and column.
+     *
+     * @return list<array{column: string, table: string, key: string}>
+     */
+    public function foreignKeys(string $table): array
+    {
+        if (! isset($this->foreignKeys[$table])) {
+            $this->foreignKeys[$table] = array_values(array_map(
+                function (object $r) {
+                    $v = (array) $r;
+
+                    return ['column' => (string) $v['col'], 'table' => (string) $v['ref_table'], 'key' => (string) $v['ref_col']];
+                },
+                DB::select(
+                    'SELECT COLUMN_NAME AS col, REFERENCED_TABLE_NAME AS ref_table, REFERENCED_COLUMN_NAME AS ref_col
+                     FROM information_schema.KEY_COLUMN_USAGE
+                     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND REFERENCED_TABLE_NAME IS NOT NULL
+                     ORDER BY COLUMN_NAME',
+                    [$table],
+                ),
+            ));
+        }
+
+        return $this->foreignKeys[$table];
+    }
+
     /** @return list<string> */
     public function columns(string $table): array
     {

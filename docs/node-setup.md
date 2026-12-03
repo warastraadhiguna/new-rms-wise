@@ -50,3 +50,12 @@ cannot be "joined" to HQ. Start over instead:
 5. Log in with an HQ user (e.g. admin/admin123; cashiers made at HQ). Sales from now on reach HQ.
 
 Documents sold in the old `pos_dev` stay there; they belong to node ids HQ does not know and are not sent.
+
+## HQ server: scheduled jobs and refused documents
+
+- The HQ server runs `php artisan schedule:run` every minute (cron); it starts the stock integrity check every night at
+  02:00 (`pos:stock-integrity`). After upgrading an HQ that already holds pushed documents, run
+  `php artisan pos:stock-rebuild` once so HQ's stock balances include them.
+- Documents HQ refuses for good appear at HQ under Pengaturan → Dokumen Gagal Sinkron and at the node under
+  Admin → Dokumen Gagal Sinkron. Fix the cause (usually at HQ), then "Kirim Ulang" at the node; or mark it handled at
+  HQ with a note. Documents that only wait for master data HQ does not have yet are retried by themselves.

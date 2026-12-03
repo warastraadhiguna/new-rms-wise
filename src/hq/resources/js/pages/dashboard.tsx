@@ -1,7 +1,8 @@
-import { Head, router, usePage } from '@inertiajs/react';
+import { Head, Link, router, usePage } from '@inertiajs/react';
 import { useEffect } from 'react';
 import { formatNumber, PageHeader } from '@/components/master-data';
 import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import {
     Table,
@@ -41,11 +42,124 @@ type SalesToday = {
     net_total: string;
 };
 
+type Integrity = {
+    checked_at: string;
+    trigger_source: string;
+    balance_rows: number;
+    mismatch_count: number;
+    error: string | null;
+    mismatches: {
+        node_code: string | null;
+        location_code: string | null;
+        sku: string | null;
+        expiry_key: string;
+        balance_qty: string;
+        ledger_qty: string;
+    }[];
+};
+
 type Props = {
     nodes: NodeStatus[];
     salesToday: SalesToday[];
+    openRejections: number;
+    integrity: Integrity | null;
     checkedAt: string;
 };
+
+/** Refused documents and the stock integrity check, side by side. */
+function Checks({
+    openRejections,
+    integrity,
+}: {
+    openRejections: number;
+    integrity: Integrity | null;
+}) {
+    const integrityBad =
+        integrity !== null &&
+        (integrity.error !== null || integrity.mismatch_count > 0);
+
+    return (
+        <div className="grid gap-4 md:grid-cols-2">
+            <Card>
+                <CardHeader>
+                    <CardTitle>Dokumen gagal sinkron</CardTitle>
+                </CardHeader>
+                <CardContent className="flex items-center justify-between gap-2">
+                    <span
+                        className={`text-2xl font-semibold ${openRejections > 0 ? 'text-destructive' : ''}`}
+                        data-test="open-rejections"
+                    >
+                        {openRejections}
+                    </span>
+                    <span className="text-sm text-muted-foreground">
+                        belum ditangani ·{' '}
+                        <Link href="/sinkron/gagal" className="underline">
+                            lihat
+                        </Link>
+                    </span>
+                </CardContent>
+            </Card>
+            <Card>
+                <CardHeader className="flex flex-row items-center justify-between">
+                    <CardTitle>Integritas saldo stok</CardTitle>
+                    <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() =>
+                            router.post(
+                                '/stok/integrity-check',
+                                {},
+                                { preserveScroll: true },
+                            )
+                        }
+                    >
+                        Periksa sekarang
+                    </Button>
+                </CardHeader>
+                <CardContent className="grid gap-1 text-sm">
+                    {integrity === null ? (
+                        <span className="text-muted-foreground">
+                            Belum pernah diperiksa.
+                        </span>
+                    ) : (
+                        <>
+                            <span
+                                className={
+                                    integrityBad
+                                        ? 'font-semibold text-destructive'
+                                        : 'text-green-700 dark:text-green-400'
+                                }
+                                data-test="integrity-status"
+                            >
+                                {integrity.error !== null
+                                    ? `Pemeriksaan gagal: ${integrity.error}`
+                                    : integrity.mismatch_count === 0
+                                      ? `Sesuai (${integrity.balance_rows} saldo)`
+                                      : `${integrity.mismatch_count} saldo berbeda dari kartu stok`}
+                            </span>
+                            <span className="text-muted-foreground">
+                                Diperiksa {integrity.checked_at}
+                                {integrity.trigger_source === 'SCHEDULE'
+                                    ? ' (terjadwal)'
+                                    : ''}
+                            </span>
+                            {integrity.mismatches.slice(0, 5).map((m, i) => (
+                                <span key={i} className="font-mono text-xs">
+                                    {m.node_code}/{m.location_code} {m.sku}{' '}
+                                    {m.expiry_key === '9999-12-31'
+                                        ? ''
+                                        : m.expiry_key}
+                                    : saldo {formatNumber(m.balance_qty)}, kartu{' '}
+                                    {formatNumber(m.ledger_qty)}
+                                </span>
+                            ))}
+                        </>
+                    )}
+                </CardContent>
+            </Card>
+        </div>
+    );
+}
 
 const REFRESH_MS = 60_000;
 
@@ -84,14 +198,26 @@ function skew(seconds: number | null): string {
     return `${Math.round(seconds / 60)} mnt`;
 }
 
-export default function Dashboard({ nodes, salesToday, checkedAt }: Props) {
+export default function Dashboard({
+    nodes,
+    salesToday,
+    openRejections,
+    integrity,
+    checkedAt,
+}: Props) {
     const { auth } = usePage().props;
 
     useEffect(() => {
         const timer = window.setInterval(
             () =>
                 router.reload({
-                    only: ['nodes', 'salesToday', 'checkedAt'],
+                    only: [
+                        'nodes',
+                        'salesToday',
+                        'openRejections',
+                        'integrity',
+                        'checkedAt',
+                    ],
                 }),
             REFRESH_MS,
         );
@@ -114,6 +240,7 @@ export default function Dashboard({ nodes, salesToday, checkedAt }: Props) {
                     title={`Selamat datang${auth.user ? `, ${auth.user.full_name}` : ''}`}
                     description={`Status toko dan gudang, diperbarui otomatis (terakhir ${checkedAt}).`}
                 />
+                <Checks openRejections={openRejections} integrity={integrity} />
                 <Card>
                     <CardHeader>
                         <CardTitle>Sinkronisasi toko &amp; gudang</CardTitle>

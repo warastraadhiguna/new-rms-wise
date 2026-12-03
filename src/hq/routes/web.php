@@ -16,6 +16,8 @@ use App\Http\Controllers\Settings\ReasonController;
 use App\Http\Controllers\Settings\RoleController;
 use App\Http\Controllers\Settings\SettingController;
 use App\Http\Controllers\Settings\UserController;
+use App\Http\Controllers\StockController;
+use App\Http\Controllers\SyncRejectionController;
 use Illuminate\Support\Facades\Route;
 
 Route::redirect('/', '/dashboard')->name('home');
@@ -125,10 +127,23 @@ Route::middleware(['auth', 'hq'])->group(function () {
         });
     });
 
+    // Stok: stock per node from the pushed ledger copies, the Kartu Stok, and the integrity check.
+    Route::prefix('stok')->middleware('permission:stock.view')->group(function () {
+        Route::get('/', [StockController::class, 'index'])->name('stok');
+        Route::get('kartu', [StockController::class, 'card'])->name('stok.card');
+        Route::post('integrity-check', [StockController::class, 'check']);
+    });
+
+    // Dokumen Gagal Sinkron: documents HQ refused for good.
+    Route::prefix('sinkron/gagal')->middleware('permission:sync.manage')->group(function () {
+        Route::get('/', [SyncRejectionController::class, 'index'])->name('sync.rejections');
+        Route::get('{id}', [SyncRejectionController::class, 'show'])->whereNumber('id');
+        Route::post('{id}/resolve', [SyncRejectionController::class, 'resolve'])->whereNumber('id');
+    });
+
     // Menu pages; their content comes with later tasks.
     foreach ([
         'pembelian' => 'Pembelian',
-        'stok' => 'Stok',
         'laporan' => 'Laporan',
     ] as $path => $title) {
         Route::inertia($path, 'placeholder', ['title' => $title, 'href' => "/{$path}"])->name($path);

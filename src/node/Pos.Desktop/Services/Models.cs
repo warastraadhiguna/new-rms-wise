@@ -257,6 +257,11 @@ public sealed record SaleReturnSummary(
 /// <summary>GET /api/v1/sync/status: e.g. Text "Sinkron: 2 menit lalu · 0 tertunda", IsAlert = show it red.</summary>
 public sealed record SyncStatusInfo(bool Configured, string State, DateTime? LastSuccessAt, int PendingOutbox, int FailedOutbox, string Text, bool IsAlert);
 
+/// <summary>GET /api/v1/sync/outbox/failed. Status: failed (refused for good) | waiting (HQ asked to send later) | queued.</summary>
+public sealed record FailedOutboxItem(
+    long OutboxId, string DocType, Guid DocId, int RowVersion, string? Number, DateTime CreatedAt, int Attempts,
+    string? LastError, string Status, DateTime? FailedAt, DateTime? NextAttemptAt, string TimeZone);
+
 public interface INodeApi
 {
     Task<LoginResult> LoginAsync(string username, string password, CancellationToken ct = default);
@@ -288,6 +293,12 @@ public interface INodeApi
 
     /// <summary>Sync with HQ as the Node Service sees it (text and colour computed there, with its clock).</summary>
     Task<SyncStatusInfo> GetSyncStatusAsync(CancellationToken ct = default);
+
+    /// <summary>Dokumen Gagal Sinkron (sync.manage): outbox documents HQ refused or asked to send later.</summary>
+    Task<IReadOnlyList<FailedOutboxItem>> GetFailedOutboxAsync(CancellationToken ct = default);
+
+    /// <summary>"Kirim ulang": queue the document again (HQ decides again on the next sync).</summary>
+    Task<FailedOutboxItem> ResendOutboxAsync(long outboxId, CancellationToken ct = default);
 
     Task<SaleResult> CreateSaleAsync(CreateSaleRequest request, CancellationToken ct = default);
 

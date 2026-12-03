@@ -127,6 +127,22 @@ public sealed class FakeNodeApi : INodeApi
     /// <summary>Default: synced just now, nothing pending. Throw a NodeApiException to simulate an unreachable Node Service.</summary>
     public Func<SyncStatusInfo>? OnSyncStatus { get; set; }
 
+    public List<FailedOutboxItem> FailedOutbox { get; } = [];
+
+    public Task<IReadOnlyList<FailedOutboxItem>> GetFailedOutboxAsync(CancellationToken ct = default)
+    {
+        Calls.Add("failed-outbox");
+        return Task.FromResult<IReadOnlyList<FailedOutboxItem>>(FailedOutbox.ToList());
+    }
+
+    public Task<FailedOutboxItem> ResendOutboxAsync(long outboxId, CancellationToken ct = default)
+    {
+        Calls.Add($"resend:{outboxId}");
+        var item = FailedOutbox.Single(i => i.OutboxId == outboxId);
+        FailedOutbox.Remove(item);
+        return Task.FromResult(item with { Status = "queued" });
+    }
+
     public Task<SyncStatusInfo> GetSyncStatusAsync(CancellationToken ct = default)
     {
         Calls.Add("sync-status");

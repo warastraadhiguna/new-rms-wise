@@ -65,6 +65,12 @@ public sealed class NodeApiClient(HttpClient http, SessionState session, Desktop
     public Task<SyncStatusInfo> GetSyncStatusAsync(CancellationToken ct = default) =>
         SendAsync<SyncStatusInfo>(HttpMethod.Get, "api/v1/sync/status", null, authenticated: true, withDevice: false, ct);
 
+    public async Task<IReadOnlyList<FailedOutboxItem>> GetFailedOutboxAsync(CancellationToken ct = default) =>
+        await SendAsync<List<FailedOutboxItem>>(HttpMethod.Get, "api/v1/sync/outbox/failed", null, authenticated: true, withDevice: false, ct);
+
+    public Task<FailedOutboxItem> ResendOutboxAsync(long outboxId, CancellationToken ct = default) =>
+        SendAsync<FailedOutboxItem>(HttpMethod.Post, $"api/v1/sync/outbox/{outboxId}/resend", new { }, authenticated: true, withDevice: false, ct);
+
     public Task<SaleResult> CreateSaleAsync(CreateSaleRequest request, CancellationToken ct = default) =>
         SendAsync<SaleResult>(HttpMethod.Post, "api/v1/sales", request, authenticated: true, withDevice: true, ct);
 

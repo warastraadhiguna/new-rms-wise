@@ -38,6 +38,9 @@
         <DataTemplate DataType="{x:Type vm:LocationTransferListViewModel}">
             <views:LocationTransferListView />
         </DataTemplate>
+        <DataTemplate DataType="{x:Type vm:FailedSyncViewModel}">
+            <views:FailedSyncView />
+        </DataTemplate>
     </Window.Resources>
 
     <DockPanel>
@@ -73,6 +76,10 @@
             <MenuItem x:Name="ReportMenu" Header="_Laporan"
                       Visibility="{Binding CanViewStock, Converter={StaticResource BoolToVisibility}}">
                 <MenuItem x:Name="StockCardMenuItem" Header="Kartu Stok" Command="{Binding OpenStockCardCommand}" />
+            </MenuItem>
+            <MenuItem x:Name="AdminMenu" Header="_Admin"
+                      Visibility="{Binding CanManageSync, Converter={StaticResource BoolToVisibility}}">
+                <MenuItem x:Name="FailedSyncMenuItem" Header="Dokumen Gagal Sinkron" Command="{Binding OpenFailedSyncCommand}" />
             </MenuItem>
         </Menu>
 

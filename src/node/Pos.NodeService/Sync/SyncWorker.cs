@@ -5,7 +5,7 @@ namespace Pos.NodeService.Sync;
 /// pause doubles up to Sync:MaxBackoffSeconds (no internet for hours costs nothing), and the first success after that
 /// catches up everything that waited.
 /// </summary>
-public sealed class SyncWorker(SyncAgent agent, SyncOptions options, ILogger<SyncWorker> logger) : BackgroundService
+public sealed class SyncWorker(SyncAgent agent, SyncOptions options, SyncTrigger trigger, ILogger<SyncWorker> logger) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -43,7 +43,7 @@ public sealed class SyncWorker(SyncAgent agent, SyncOptions options, ILogger<Syn
 
             try
             {
-                await Task.Delay(interval, stoppingToken);
+                await trigger.WaitAsync(interval, stoppingToken);      // "Kirim ulang" wakes it early
             }
             catch (OperationCanceledException)
             {

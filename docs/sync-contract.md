@@ -57,7 +57,7 @@ Response (always 200 when the request itself is valid; one bad document never fa
                { "outbox_id": 42, "doc_id": "…", "status": "rejected", "code": "foreign_node", "message": "…", "retry": false } ] }
 ```
 
-Status: `accepted` (stored), `duplicate` (same row_version already stored: nothing done), `stale` (HQ already has a
+Status (HQ checks every foreign key first: anything HQ does not have yet = `missing_reference`, retry; permanent refusals are kept in `sync_rejections` for the "Dokumen Gagal Sinkron" page): `accepted` (stored), `duplicate` (same row_version already stored: nothing done), `stale` (HQ already has a
 higher row_version: ignored), `rejected` (with `code`, `message` and `retry`: true = try again later, e.g. a master
 row HQ does not know yet; false = never accepted, park it). The node marks `accepted`, `duplicate` and `stale` as sent.
 

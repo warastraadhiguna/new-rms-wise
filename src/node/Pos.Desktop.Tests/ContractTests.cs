@@ -51,6 +51,23 @@ public class ContractTests
     }
 
     [Fact]
+    public async Task Failed_outbox()
+    {
+        _server.Reply(HttpStatusCode.OK, Json("failed-outbox"));
+
+        var items = await Client().GetFailedOutboxAsync();
+
+        Assert.Equal(2, items.Count);
+        Assert.Equal(41, items[0].OutboxId);
+        Assert.Equal("failed", items[0].Status);
+        Assert.Equal("TK01-SL-202612-000007", items[0].Number);
+        Assert.Equal(new DateTime(2026, 12, 3, 2, 15, 0, DateTimeKind.Utc), items[0].CreatedAt);
+        Assert.Null(items[0].NextAttemptAt);
+        Assert.Equal("waiting", items[1].Status);
+        Assert.Equal("Asia/Jakarta", items[1].TimeZone);
+    }
+
+    [Fact]
     public async Task Product_search_and_units()
     {
         _server.Reply(HttpStatusCode.OK, Json("search")).Reply(HttpStatusCode.OK, Json("units"));

@@ -2,6 +2,7 @@
 
 namespace App\Sync;
 
+use App\Support\Stock\StockBalances;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Throwable;
@@ -18,7 +19,16 @@ final class DocumentPush
 
     private const DATETIME = '/^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}(\.\d{1,6})?Z?$/';
 
-    public function __construct(private readonly SyncSchema $schema) {}
+    /** Labels for the missing-reference message ("device kasir", "barang", ...). */
+    private const TABLE_LABELS = [
+        'devices' => 'perangkat', 'users' => 'pengguna', 'products' => 'barang', 'product_units' => 'satuan barang',
+        'locations' => 'lokasi', 'nodes' => 'node', 'contacts' => 'kontak', 'payment_methods' => 'metode bayar',
+        'reasons' => 'alasan', 'promotions' => 'promosi', 'cashier_shifts' => 'shift kasir', 'sales' => 'nota penjualan',
+        'sale_lines' => 'baris nota', 'sale_returns' => 'retur', 'location_transfers' => 'mutasi lokasi',
+        'stock_counts' => 'stok opname', 'units' => 'satuan',
+    ];
+
+    public function __construct(private readonly SyncSchema $schema, private readonly SyncRejections $rejections) {}
 
     /**
      * @param  list<mixed>  $documents
@@ -42,36 +52,65 @@ final class DocumentPush
     private function one(SyncNode $node, array $doc): array
     {
         $result = ['outbox_id' => $doc['outbox_id'] ?? null, 'doc_id' => $doc['doc_id'] ?? null];
+        $outcome = $this->outcome($node, $doc);
+        if ($outcome instanceof SyncRejection) {
+            if (! $outcome->retry) {
+                $this->rejections->record($node, $doc, $outcome);    // kept for the "Dokumen Gagal Sinkron" page
+            }
+
+            return $result + $outcome->toArray();
+        }
+        $this->rejections->acceptedLater($node, (string) $doc['doc_id']);
+
+        return $result + ['status' => $outcome];
+    }
+
+    /**
+     * @param  array<string, mixed>  $doc
+     * @return string|SyncRejection accepted / duplicate / stale, or why not
+     */
+    private function outcome(SyncNode $node, array $doc): string|SyncRejection
+    {
         try {
             $checked = $this->check($node, $doc);
         } catch (SyncRejection $e) {
-            return $result + $e->toArray();
+            return $e;
         }
 
         for ($attempt = 1; ; $attempt++) {
             try {
-                return $result + ['status' => DB::transaction(fn () => $this->apply($node, $checked))];
+                return DB::transaction(fn () => $this->apply($node, $checked));
             } catch (SyncRejection $e) {
-                return $result + $e->toArray();
+                return $e;
             } catch (QueryException $e) {
                 $code = (int) ($e->errorInfo[1] ?? 0);
                 $message = (string) ($e->errorInfo[2] ?? $e->getMessage());
-                if ($code === 1062 && str_contains($message, 'inbound_documents.PRIMARY') && $attempt === 1) {
-                    continue;                          // a parallel push stored it first: evaluate again
+                if ($attempt < 3 && (in_array($code, [1205, 1213], true)
+                        || ($code === 1062 && str_contains($message, 'inbound_documents.PRIMARY')))) {
+                    continue;                          // deadlock / lock wait, or a parallel push stored it first: again
                 }
 
-                return $result + match (true) {
-                    $code === 1452 => (new SyncRejection('missing_reference', 'Data induk belum ada di pusat: '.$message, true))->toArray(),
-                    $code === 1062 && str_contains($message, 'uk_inbound_node_outbox') => (new SyncRejection('outbox_id_reused', 'outbox_id sudah dipakai dokumen lain dari node ini.', false))->toArray(),
-                    $code === 1062 => (new SyncRejection('conflict', 'Bentrok dengan data yang sudah ada: '.$message, false))->toArray(),
-                    default => (new SyncRejection('database_error', $message, true))->toArray(),
+                return match (true) {
+                    $code === 1452 => new SyncRejection('missing_reference',
+                        'Data induk belum ada di pusat ('.$this->foreignKeyText($message).'); dokumen akan dikirim ulang otomatis.', true),
+                    $code === 1062 && str_contains($message, 'uk_inbound_node_outbox') => new SyncRejection('outbox_id_reused', 'outbox_id sudah dipakai dokumen lain dari node ini.', false),
+                    $code === 1062 => new SyncRejection('conflict', 'Bentrok dengan data yang sudah ada: '.$message, false),
+                    default => new SyncRejection('database_error', $message, true),
                 };
             } catch (Throwable $e) {
                 report($e);
 
-                return $result + (new SyncRejection('server_error', 'Kesalahan di pusat.', true))->toArray();
+                return new SyncRejection('server_error', 'Kesalahan di pusat.', true);
             }
         }
+    }
+
+    /** "… CONSTRAINT `fk_x` FOREIGN KEY (`device_id`) REFERENCES `devices` (`id`)" → "devices (device_id)". */
+    private function foreignKeyText(string $message): string
+    {
+        return preg_match('/`(\w+)`, CONSTRAINT `\w+` FOREIGN KEY \(`(\w+)`\) REFERENCES `(\w+)`/', $message, $m)
+            ? (self::TABLE_LABELS[$m[3]] ?? $m[3])." dari {$m[1]}.{$m[2]}"
+            : $message;
     }
 
     /**
@@ -198,13 +237,20 @@ final class DocumentPush
             }
         }
 
+        $this->requireReferences($doc['tables']);
+
         $spec = DocumentTypes::TYPES[$doc['doc_type']];
+        $newLedger = [];
         foreach ($doc['tables'] as $table => $rows) {
-            $this->guardExisting($node, $doc['doc_id'], $table, (string) $spec['tables'][$table], $rows);
+            $existing = $this->guardExisting($node, $doc['doc_id'], $table, (string) $spec['tables'][$table], $rows);
             foreach ($rows as $row) {
                 DB::table($table)->upsert([$row], ['id'], array_values(array_diff(array_keys($row), ['id'])));
+                if ($table === 'stock_ledger' && ! in_array(strtolower((string) $row['id']), $existing, true)) {
+                    $newLedger[] = $row;                // the ledger is insert-only: only new rows move the balance
+                }
             }
         }
+        StockBalances::add($newLedger);
 
         $values = [
             'doc_type' => $doc['doc_type'], 'node_id' => $node->id, 'row_version' => $doc['row_version'],
@@ -219,11 +265,59 @@ final class DocumentPush
     }
 
     /**
+     * Every foreign key of every row must point at a row HQ has, or at a row of this same document. Otherwise the
+     * document waits (retry): e.g. a device or a product HQ does not know yet. Checked before anything is written,
+     * so the message can name what is missing.
+     *
+     * @param  array<string, list<array<string, mixed>>>  $tables
+     *
+     * @throws SyncRejection missing_reference (retry)
+     */
+    private function requireReferences(array $tables): void
+    {
+        $inDocument = [];
+        foreach ($tables as $table => $rows) {
+            foreach ($rows as $row) {
+                $inDocument[$table][strtolower((string) $row['id'])] = true;
+            }
+        }
+
+        $missing = [];
+        foreach ($tables as $table => $rows) {
+            foreach ($this->schema->foreignKeys($table) as $fk) {
+                $values = [];
+                foreach ($rows as $row) {
+                    $value = $row[$fk['column']] ?? null;
+                    if ($value !== null && $value !== '' && ! isset($inDocument[$fk['table']][strtolower((string) $value)])) {
+                        $values[(string) $value] = true;
+                    }
+                }
+                if ($values === []) {
+                    continue;
+                }
+                $found = DB::table($fk['table'])->whereIn($fk['key'], array_keys($values))->pluck($fk['key'])
+                    ->map(fn (mixed $v) => strtolower((string) $v))->all();
+                foreach (array_keys($values) as $value) {
+                    if (! in_array(strtolower((string) $value), $found, true)) {
+                        $missing[] = (self::TABLE_LABELS[$fk['table']] ?? $fk['table'])." {$value} ({$table}.{$fk['column']})";
+                    }
+                }
+            }
+        }
+        if ($missing !== []) {
+            throw new SyncRejection('missing_reference',
+                'Data induk belum ada di pusat: '.implode('; ', array_slice($missing, 0, 5)).(count($missing) > 5 ? '; …' : '')
+                .'. Dokumen akan dikirim ulang otomatis setelah data itu ada.', true);
+        }
+    }
+
+    /**
      * A row may not overwrite a row of another node or of another document (ids are UUIDs, but never trust them).
      *
      * @param  list<array<string, mixed>>  $rows
+     * @return list<string> ids of the rows HQ already has
      */
-    private function guardExisting(SyncNode $node, string $docId, string $table, string $link, array $rows): void
+    private function guardExisting(SyncNode $node, string $docId, string $table, string $link, array $rows): array
     {
         $columns = $this->schema->columns($table);
         $owner = match (true) {
@@ -238,5 +332,7 @@ final class DocumentPush
                 throw new SyncRejection('foreign_row', "Baris {$table} {$row->id} milik dokumen atau node lain.");
             }
         }
+
+        return array_values($existing->map(fn (object $r) => strtolower((string) $r->id))->all());
     }
 }

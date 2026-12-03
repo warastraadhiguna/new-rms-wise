@@ -80,6 +80,8 @@ builder.Services.AddSingleton<SyncAgent>();
 builder.Services.AddSingleton<NodeInitialization>();
 builder.Services.AddSingleton<NodeInitializer>();
 builder.Services.AddSingleton<SyncStatusService>();
+builder.Services.AddSingleton<SyncTrigger>();
+builder.Services.AddSingleton<OutboxAdminService>();
 builder.Services.AddHostedService<SyncWorker>();
 builder.Services.AddSingleton<DevSeeder>(sp => new DevSeeder(
     sp.GetRequiredService<TransactionRunner>(), sp.GetRequiredService<TimeProvider>(),

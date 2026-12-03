@@ -17,7 +17,8 @@ public sealed record FormFactories(
     Func<ShiftInfo, CloseShiftViewModel>? CloseShift = null,
     Func<SalesListViewModel>? SalesList = null,
     Func<ReturnFormViewModel>? ReturnForm = null,
-    Func<ReturnListViewModel>? ReturnList = null);
+    Func<ReturnListViewModel>? ReturnList = null,
+    Func<FailedSyncViewModel>? FailedSync = null);
 
 /// <summary>
 /// The main window: a menu per group as in RMS 2 (Penjualan, Stok, Laporan: Kartu Stok), shown by permission (sale.create,
@@ -124,6 +125,23 @@ public sealed partial class MainViewModel : ObservableObject
         form.CanReverse = CanTransfer;
         form.ReverseRequested += (_, transfer) => _ = StartTransferReversalAsync(transfer);
         Show(form);
+    }
+
+    /// <summary>Menu Admin (sync.manage): Dokumen Gagal Sinkron.</summary>
+    public bool CanManageSync => _session.Has(Permissions.SyncManage) && _forms.FailedSync is not null;
+
+    /// <summary>Menu Admin → Dokumen Gagal Sinkron (one tab).</summary>
+    [RelayCommand]
+    private void OpenFailedSync()
+    {
+        if (!CanManageSync)
+            return;
+        if (Tabs.OfType<FailedSyncViewModel>().FirstOrDefault() is { } open)
+        {
+            Show(open);
+            return;
+        }
+        Show(_forms.FailedSync!());
     }
 
     public ObservableCollection<FormTab> Tabs { get; } = [];

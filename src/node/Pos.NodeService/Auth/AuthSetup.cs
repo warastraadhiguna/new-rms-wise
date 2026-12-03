@@ -50,7 +50,7 @@ public static class AuthSetup
             foreach (var permission in new[]
                      {
                          Permissions.ShiftOpen, Permissions.ShiftClose, Permissions.SaleCreate, Permissions.StockRebuild,
-                         Permissions.StockView, Permissions.StockTransfer,
+                         Permissions.StockView, Permissions.StockTransfer, Permissions.SyncManage,
                      })
             {
                 options.AddPolicy(permission, policy => policy.RequireAuthenticatedUser()

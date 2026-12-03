@@ -1,0 +1,141 @@
+{
+  "about": "Shared stock text fixture: Pos.Shared StockDisplay.Format (C#, Pos.Tests) and the HQ stock page (PHP, tests/Unit/StockDisplayTest) must both give `expected`. Regenerate `expected` from C# with POS_UPDATE_FIXTURES=1 dotnet test --filter StockDisplayFixture.",
+  "cases": [
+    {
+      "base_qty": "38",
+      "unit": "BOX",
+      "conversion": "24",
+      "base_unit": "PCS",
+      "base_allows_decimal": false,
+      "expected": "1 BOX 14 PCS"
+    },
+    {
+      "base_qty": "48",
+      "unit": "BOX",
+      "conversion": "24",
+      "base_unit": "PCS",
+      "base_allows_decimal": false,
+      "expected": "2 BOX"
+    },
+    {
+      "base_qty": "14",
+      "unit": "BOX",
+      "conversion": "24",
+      "base_unit": "PCS",
+      "base_allows_decimal": false,
+      "expected": "14 PCS"
+    },
+    {
+      "base_qty": "0",
+      "unit": "BOX",
+      "conversion": "24",
+      "base_unit": "PCS",
+      "base_allows_decimal": false,
+      "expected": "0"
+    },
+    {
+      "base_qty": "-26",
+      "unit": "BOX",
+      "conversion": "24",
+      "base_unit": "PCS",
+      "base_allows_decimal": false,
+      "expected": "-1 BOX 2 PCS"
+    },
+    {
+      "base_qty": "-24",
+      "unit": "BOX",
+      "conversion": "24",
+      "base_unit": "PCS",
+      "base_allows_decimal": false,
+      "expected": "-1 BOX"
+    },
+    {
+      "base_qty": "26400",
+      "unit": "BOX",
+      "conversion": "24",
+      "base_unit": "PCS",
+      "base_allows_decimal": false,
+      "expected": "1.100 BOX"
+    },
+    {
+      "base_qty": "12345",
+      "unit": "PCS",
+      "conversion": "1",
+      "base_unit": "PCS",
+      "base_allows_decimal": false,
+      "expected": "12.345"
+    },
+    {
+      "base_qty": "-0.0001",
+      "unit": "PCS",
+      "conversion": "1",
+      "base_unit": "PCS",
+      "base_allows_decimal": false,
+      "expected": "-0,0001"
+    },
+    {
+      "base_qty": "2.5",
+      "unit": "PCS",
+      "conversion": "1",
+      "base_unit": "PCS",
+      "base_allows_decimal": false,
+      "expected": "2,5"
+    },
+    {
+      "base_qty": "12.3456",
+      "unit": "KG",
+      "conversion": "1",
+      "base_unit": "KG",
+      "base_allows_decimal": true,
+      "expected": "12,35"
+    },
+    {
+      "base_qty": "-0.004",
+      "unit": "KG",
+      "conversion": "1",
+      "base_unit": "KG",
+      "base_allows_decimal": true,
+      "expected": "0"
+    },
+    {
+      "base_qty": "57.5",
+      "unit": "SAK",
+      "conversion": "25",
+      "base_unit": "KG",
+      "base_allows_decimal": true,
+      "expected": "2 SAK 7,5 KG"
+    },
+    {
+      "base_qty": "50.005",
+      "unit": "SAK",
+      "conversion": "25",
+      "base_unit": "KG",
+      "base_allows_decimal": true,
+      "expected": "2 SAK 0,01 KG"
+    },
+    {
+      "base_qty": "1500",
+      "unit": "DUS",
+      "conversion": "40",
+      "base_unit": "PCS",
+      "base_allows_decimal": false,
+      "expected": "37 DUS 20 PCS"
+    },
+    {
+      "base_qty": "7",
+      "unit": "PAK",
+      "conversion": "0.5",
+      "base_unit": "PCS",
+      "base_allows_decimal": false,
+      "expected": "14 PAK"
+    },
+    {
+      "base_qty": "3",
+      "unit": "BOX",
+      "conversion": "0",
+      "base_unit": "PCS",
+      "base_allows_decimal": false,
+      "expected": "3"
+    }
+  ]
+}

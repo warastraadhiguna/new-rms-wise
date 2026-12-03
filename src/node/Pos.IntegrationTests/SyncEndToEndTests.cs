@@ -273,6 +273,54 @@ public class SyncEndToEndTests(DatabaseFixture db) : IAsyncLifetime
     }
 
     [DatabaseFact]
+    public async Task Admins_see_refused_documents_with_hq_s_reason_and_send_them_again()
+    {
+        var item = AddHqProduct(1200m);
+        await Agent.RunOnceAsync(CancellationToken.None);
+        var (device, _) = await OpenShiftAsync();
+        var refused = await SellAsync(device, item.ProductUnit, 1200m);
+        var waiting = await SellAsync(device, item.ProductUnit, 1200m);
+        _hq.Reject[refused.ToString()] = ("foreign_row", false);
+        _hq.Reject[waiting.ToString()] = ("missing_reference", true);
+        await Agent.RunOnceAsync(CancellationToken.None);
+        var admin = db.TokenFor(db.Seed.AdminId, "admin", ["*"]);
+
+        var (status, list) = await _client.GetAsync("/api/v1/sync/outbox/failed", admin);
+        Assert.Equal(HttpStatusCode.OK, status);
+        var rows = list.EnumerateArray().Where(r => r.Id("doc_id") == refused || r.Id("doc_id") == waiting).ToList();
+        Assert.Equal(2, rows.Count);
+        var parked = rows.Single(r => r.Id("doc_id") == refused);
+        Assert.Equal("failed", parked.Str("status"));
+        Assert.Equal("SALE", parked.Str("doc_type"));
+        Assert.StartsWith("TK01-SL-", parked.Str("number"));
+        Assert.Contains("foreign_row", parked.Str("last_error"));
+        Assert.Equal("waiting", rows.Single(r => r.Id("doc_id") == waiting).Str("status"));
+
+        // A cashier may not see or resend them.
+        var (forbidden, _) = await _client.GetAsync("/api/v1/sync/outbox/failed", db.CashierToken());
+        Assert.Equal(HttpStatusCode.Forbidden, forbidden);
+
+        // Fixed at HQ, then "Kirim ulang": the next cycle sends it and HQ takes it. The row stays (sent).
+        _hq.Reject.Clear();
+        var outboxId = parked.GetProperty("outbox_id").GetInt64();
+        var (resent, item2) = await _client.PostAsync($"/api/v1/sync/outbox/{outboxId}/resend", new { }, admin);
+        Assert.Equal(HttpStatusCode.OK, resent);
+        Assert.Equal("queued", item2.Str("status"));
+        var (again, _) = await _client.PostAsync($"/api/v1/sync/outbox/{outboxId}/resend", new { }, admin);
+        Assert.Equal(HttpStatusCode.NotFound, again);                    // not failed any more
+
+        await Agent.RunOnceAsync(CancellationToken.None);
+        Assert.Equal(0, await PendingAsync(refused));
+        Assert.True(_hq.Documents.ContainsKey(refused.ToString()));
+        Assert.Equal(1, await ScalarAsync<int>("SELECT COUNT(*) FROM sync_outbox WHERE doc_id = @refused", new { refused }));
+
+        // Clean up the waiting one for the other tests.
+        await using var c = await db.Factory.OpenAsync();
+        await c.ExecuteAsync("UPDATE sync_outbox SET next_attempt_at = NULL WHERE doc_id = @waiting", new { waiting });
+        await Agent.RunOnceAsync(CancellationToken.None);
+    }
+
+    [DatabaseFact]
     public async Task An_outbox_row_from_before_format_2_is_sent_as_a_snapshot()
     {
         var item = AddHqProduct(1000m);

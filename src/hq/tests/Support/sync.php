@@ -78,7 +78,7 @@ function saleDoc(object $node, string $sale, string $shift, string $cashier, arr
                 'amount' => $total, 'tendered' => '10000.0000', 'change_given' => '2000.0000']]],
             ['table' => 'stock_ledger', 'rows' => [['id' => id7(), 'node_id' => $node->id, 'location_id' => $node->location,
                 'product_id' => $product[0], 'expiry_date' => '2027-01-31', 'base_qty' => '-2.0000', 'doc_type' => 'SALE',
-                'doc_id' => $sale, 'doc_line_id' => $line, 'occurred_at' => '2026-11-22 02:00:00.000']]],
+                'doc_id' => $sale, 'doc_line_id' => $line, 'occurred_at' => $soldAt]]],
         ]],
     ];
 }
@@ -102,4 +102,48 @@ function voidDoc(object $node, string $sale, string $cashier, int $outbox): arra
                 'voided_at' => now('UTC')->format('Y-m-d H:i:s.v'), 'created_by' => $cashier]]],
         ]],
     ];
+}
+
+/**
+ * A stock adjustment of the node: one line per [product id, qty, expiry|null] at the node's DISPLAY location.
+ *
+ * @param  list<array{0: string, 1: string, 2: ?string}>  $lines
+ */
+function adjustmentDoc(object $node, string $cashier, array $lines, int $outbox, string $at = '2026-11-22 01:30:00.000'): array
+{
+    $reason = (string) (DB::table('reasons')->where('type', 'ADJUSTMENT')->whereNull('deleted_at')->value('id')
+        ?? app(MasterDataWriter::class)->create('reasons', ['type' => 'ADJUSTMENT', 'name' => 'Saldo awal'], WriteContext::system()));
+    $id = id7();
+    $docLines = [];
+    $ledger = [];
+    foreach ($lines as [$product, $qty, $expiry]) {
+        $line = id7();
+        $docLines[] = ['id' => $line, 'stock_adjustment_id' => $id, 'product_id' => $product, 'expiry_date' => $expiry, 'base_qty' => $qty];
+        $ledger[] = ['id' => id7(), 'node_id' => $node->id, 'location_id' => $node->location, 'product_id' => $product,
+            'expiry_date' => $expiry, 'base_qty' => $qty, 'doc_type' => 'ADJUSTMENT', 'doc_id' => $id, 'doc_line_id' => $line, 'occurred_at' => $at];
+    }
+
+    return [
+        'outbox_id' => $outbox, 'doc_type' => 'STOCK_ADJUSTMENT', 'doc_id' => $id, 'row_version' => 1, 'occurred_at' => $at,
+        'app_version' => '1.0.0',
+        'payload' => ['format' => 2, 'node_id' => $node->id, 'tables' => [
+            ['table' => 'stock_adjustments', 'rows' => [['id' => $id, 'node_id' => $node->id, 'number' => 'ADJ-'.substr($id, -10),
+                'location_id' => $node->location, 'reason_id' => $reason, 'adjusted_at' => $at, 'created_by' => $cashier]]],
+            ['table' => 'stock_adjustment_lines', 'rows' => $docLines],
+            ['table' => 'stock_ledger', 'rows' => $ledger],
+        ]],
+    ];
+}
+
+/** HQ stock_balances minus SUM(stock_ledger), per bucket, for some products: [] when they agree. */
+function balanceDifferences(array $productIds): array
+{
+    return DB::select(
+        'SELECT x.location_id, x.product_id, x.expiry_key, SUM(x.b) AS balance, SUM(x.l) AS ledger FROM (
+             SELECT location_id, product_id, expiry_key, base_qty AS b, 0 AS l FROM stock_balances WHERE product_id IN ('.implode(',', array_fill(0, count($productIds), '?')).")
+             UNION ALL
+             SELECT location_id, product_id, COALESCE(expiry_date, DATE '9999-12-31'), 0, base_qty FROM stock_ledger WHERE product_id IN (".implode(',', array_fill(0, count($productIds), '?')).')
+         ) x GROUP BY x.location_id, x.product_id, x.expiry_key HAVING SUM(x.b) <> SUM(x.l)',
+        [...$productIds, ...$productIds],
+    );
 }

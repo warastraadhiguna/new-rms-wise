@@ -257,7 +257,7 @@ public sealed class DevSeeder(TransactionRunner runner, TimeProvider clock, ILog
             INSERT INTO payment_methods (id, code, name, is_cash, is_credit)
             SELECT @id, 'RETURN', 'RETUR', 0, 0 FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM payment_methods WHERE code = 'RETURN')
             """, new { id = Guid.CreateVersion7() });
-        foreach (var permission in new[] { "sale.history", "sale.void", "sale.return.late" })
+        foreach (var permission in new[] { "sale.history", "sale.void", "sale.return.late", "sync.manage" })
         {
             changes += await Exec(
                 """
@@ -310,7 +310,7 @@ public sealed class DevSeeder(TransactionRunner runner, TimeProvider clock, ILog
 
     /// <summary>Store admin / supervisor: everything a store needs, but not stock.rebuild (owner's decision).</summary>
     private const string StoreAdminPermissions =
-        """["shift.open","shift.close","shift.share","sale.create","sale.discount.override","sale.line.delete","discount.max:100","stock.view","stock.transfer","sale.history","sale.void","sale.return.late"]""";
+        """["shift.open","shift.close","shift.share","sale.create","sale.discount.override","sale.line.delete","discount.max:100","stock.view","stock.transfer","sale.history","sale.void","sale.return.late","sync.manage"]""";
 
     /// <summary>Receipt texts, one setting per field like the RMS 2 company table and footerText1/footerText2.</summary>
     private static readonly (string Key, string Value)[] ReceiptSettings =

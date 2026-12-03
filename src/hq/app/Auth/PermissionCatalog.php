@@ -44,6 +44,9 @@ final class PermissionCatalog
                 ['name' => 'stock.transfer', 'label' => 'Mutasi stok antar lokasi'],
                 ['name' => 'stock.rebuild', 'label' => 'Memperbaiki saldo stok dari kartu stok'],
             ]],
+            ['group' => 'Sinkronisasi', 'items' => [
+                ['name' => 'sync.manage', 'label' => 'Melihat, mengirim ulang, dan menandai dokumen gagal sinkron'],
+            ]],
         ];
     }
 

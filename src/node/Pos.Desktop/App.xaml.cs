@@ -76,7 +76,8 @@ public partial class App : Application
             ReturnForm: () => new ReturnFormViewModel(sp.GetRequiredService<INodeApi>(), sp.GetRequiredService<IDialogService>(),
                 sp.GetRequiredService<ReceiptService>(), sp.GetRequiredService<SessionState>()),
             ReturnList: () => new ReturnListViewModel(sp.GetRequiredService<INodeApi>(), sp.GetRequiredService<IDialogService>(),
-                sp.GetRequiredService<ReceiptService>())),
+                sp.GetRequiredService<ReceiptService>()),
+            FailedSync: () => new FailedSyncViewModel(sp.GetRequiredService<INodeApi>(), sp.GetRequiredService<IDialogService>())),
             sp.GetRequiredService<IDialogService>(), sp.GetRequiredService<INavigator>(),
             new SyncStatusViewModel(sp.GetRequiredService<INodeApi>())));
         services.AddTransient<LoginWindow>();
