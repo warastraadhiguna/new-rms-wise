@@ -10,6 +10,8 @@ use App\Http\Controllers\MasterData\ProductController;
 use App\Http\Controllers\MasterData\ProductUnitController;
 use App\Http\Controllers\MasterData\SupplierController;
 use App\Http\Controllers\MasterData\UnitController;
+use App\Http\Controllers\Purchasing\PayableController;
+use App\Http\Controllers\Purchasing\PurchaseInvoiceController;
 use App\Http\Controllers\Purchasing\PurchaseOrderController;
 use App\Http\Controllers\Settings\ExpenseTypeController;
 use App\Http\Controllers\Settings\PaymentMethodController;
@@ -142,8 +144,8 @@ Route::middleware(['auth', 'hq'])->group(function () {
         Route::post('{id}/resolve', [SyncRejectionController::class, 'resolve'])->whereNumber('id');
     });
 
-    // Pembelian: PO (later Faktur and Hutang). Reading needs purchase.view (or purchase.order), changes purchase.order.
-    Route::prefix('pembelian')->middleware('permission:purchase.view,purchase.order')->group(function () {
+    // Pembelian: PO, Faktur, Hutang. Reading needs purchase.view (or any purchasing permission); each change its own.
+    Route::prefix('pembelian')->middleware('permission:purchase.view,purchase.order,purchase.invoice,payable.manage')->group(function () {
         Route::inertia('/', 'purchasing/index')->name('pembelian');
         Route::get('po', [PurchaseOrderController::class, 'index'])->name('pembelian.po');
         Route::get('po/{id}', [PurchaseOrderController::class, 'show'])->whereUuid('id')->name('pembelian.po.show');
@@ -159,6 +161,25 @@ Route::middleware(['auth', 'hq'])->group(function () {
             Route::post('po/{id}/close', [PurchaseOrderController::class, 'close'])->whereUuid('id');
             Route::post('po/{id}/cancel', [PurchaseOrderController::class, 'cancel'])->whereUuid('id');
         });
+
+        // Faktur pembelian (purchase.invoice to write) and Hutang (payable.manage to pay).
+        Route::get('faktur', [PurchaseInvoiceController::class, 'index'])->name('pembelian.faktur');
+        Route::get('faktur/{id}', [PurchaseInvoiceController::class, 'show'])->whereNumber('id');
+        Route::get('faktur/{id}/harga', [PurchaseInvoiceController::class, 'prices'])->whereNumber('id');
+        Route::middleware('permission:purchase.invoice')->group(function () {
+            Route::get('faktur/baru', [PurchaseInvoiceController::class, 'create'])->name('pembelian.faktur.create');
+            Route::post('faktur', [PurchaseInvoiceController::class, 'store']);
+            Route::get('faktur/{id}/edit', [PurchaseInvoiceController::class, 'edit'])->whereNumber('id');
+            Route::put('faktur/{id}', [PurchaseInvoiceController::class, 'update'])->whereNumber('id');
+            Route::post('faktur/{id}/post', [PurchaseInvoiceController::class, 'post'])->whereNumber('id');
+            Route::post('faktur/{id}/cancel', [PurchaseInvoiceController::class, 'cancel'])->whereNumber('id');
+            Route::post('faktur/{id}/reverse', [PurchaseInvoiceController::class, 'reverse'])->whereNumber('id');
+        });
+        Route::post('faktur/{id}/harga', [PurchaseInvoiceController::class, 'storePrices'])->whereNumber('id')->middleware('permission:master.edit');
+
+        Route::get('hutang', [PayableController::class, 'index'])->name('pembelian.hutang');
+        Route::get('hutang/{supplier}', [PayableController::class, 'show'])->whereUuid('supplier');
+        Route::post('hutang/{supplier}/bayar', [PayableController::class, 'pay'])->whereUuid('supplier')->middleware('permission:payable.manage');
     });
 
     // Menu pages; their content comes with later tasks.

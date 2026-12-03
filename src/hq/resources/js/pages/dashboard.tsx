@@ -64,7 +64,53 @@ type Props = {
     openRejections: number;
     integrity: Integrity | null;
     checkedAt: string;
+    payables: DuePayables | null;
 };
+
+type DuePayables = {
+    overdue_count: number;
+    overdue_amount: string;
+    soon_count: number;
+    soon_amount: string;
+};
+
+/** Hutang jatuh tempo: overdue and due within 7 days (only for purchasing users). */
+function PayablesCard({ due }: { due: DuePayables }) {
+    return (
+        <Card>
+            <CardHeader>
+                <CardTitle>Hutang jatuh tempo</CardTitle>
+            </CardHeader>
+            <CardContent className="grid gap-1 text-sm">
+                <span
+                    className={
+                        due.overdue_count > 0
+                            ? 'font-semibold text-destructive'
+                            : 'text-muted-foreground'
+                    }
+                    data-test="payables-overdue"
+                >
+                    Lewat tempo: {due.overdue_count} faktur · Rp{' '}
+                    {formatNumber(due.overdue_amount)}
+                </span>
+                <span
+                    className={
+                        due.soon_count > 0
+                            ? 'font-medium text-amber-600'
+                            : 'text-muted-foreground'
+                    }
+                    data-test="payables-soon"
+                >
+                    7 hari ke depan: {due.soon_count} faktur · Rp{' '}
+                    {formatNumber(due.soon_amount)}
+                </span>
+                <Link href="/pembelian/hutang" className="underline">
+                    Lihat hutang
+                </Link>
+            </CardContent>
+        </Card>
+    );
+}
 
 /** Refused documents and the stock integrity check, side by side. */
 function Checks({
@@ -204,6 +250,7 @@ export default function Dashboard({
     openRejections,
     integrity,
     checkedAt,
+    payables,
 }: Props) {
     const { auth } = usePage().props;
 
@@ -241,6 +288,7 @@ export default function Dashboard({
                     description={`Status toko dan gudang, diperbarui otomatis (terakhir ${checkedAt}).`}
                 />
                 <Checks openRejections={openRejections} integrity={integrity} />
+                {payables && <PayablesCard due={payables} />}
                 <Card>
                     <CardHeader>
                         <CardTitle>Sinkronisasi toko &amp; gudang</CardTitle>

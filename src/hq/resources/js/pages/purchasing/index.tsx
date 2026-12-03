@@ -1,5 +1,5 @@
 import { Head, Link } from '@inertiajs/react';
-import { ClipboardList } from 'lucide-react';
+import { ClipboardList, FileText, Wallet } from 'lucide-react';
 import { PageHeader } from '@/components/master-data';
 import {
     Card,
@@ -15,6 +15,20 @@ const sections = [
             'Pesanan ke supplier untuk toko/gudang; PO terkirim turun ke node tujuan.',
         href: '/pembelian/po',
         icon: ClipboardList,
+    },
+    {
+        title: 'Faktur Pembelian',
+        description:
+            'Faktur dari penerimaan barang supplier; HPP per satuan dasar dan cek harga jual.',
+        href: '/pembelian/faktur',
+        icon: FileText,
+    },
+    {
+        title: 'Hutang',
+        description:
+            'Hutang per supplier, jatuh tempo, pembayaran, dan riwayat angsuran.',
+        href: '/pembelian/hutang',
+        icon: Wallet,
     },
 ];
 
