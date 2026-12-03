@@ -44,15 +44,18 @@ public class StockCountRulesTests
     }
 
     [Fact]
-    public void Uncounted_lists_products_with_stock_nobody_counted_including_negative_stock()
+    public void Uncounted_works_per_bucket_so_a_second_expiry_of_a_counted_product_still_needs_a_decision()
     {
         var a = Guid.CreateVersion7();
         var b = Guid.CreateVersion7();
         var c = Guid.CreateVersion7();
-        var d = Guid.CreateVersion7();
+        var e1 = new DateOnly(2027, 1, 31);
+        var e2 = new DateOnly(2027, 2, 28);
 
-        var result = StockCountRules.Uncounted([(a, 5m), (a, 2m), (b, 0m), (c, -3m), (d, 4m)], [d]);
+        var result = StockCountRules.Uncounted(
+            [(a, e1, 5m), (a, e2, 2m), (b, null, 0m), (c, null, -3m)],
+            [(a, e1)]);
 
-        Assert.Equal([a, c], result);
+        Assert.Equal([(a, (DateOnly?)e2), (c, null)], result);
     }
 }

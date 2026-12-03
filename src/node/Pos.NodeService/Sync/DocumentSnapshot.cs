@@ -135,7 +135,7 @@ public static class DocumentSnapshot
         var names = await c.QueryAsync<string>(new CommandDefinition(
             """
             SELECT COLUMN_NAME FROM information_schema.COLUMNS
-            WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = @table AND EXTRA LIKE '%GENERATED%'
+            WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = @table AND (EXTRA LIKE '%VIRTUAL GENERATED%' OR EXTRA LIKE '%STORED GENERATED%')
             """, new { table }, tx, cancellationToken: ct));
         return Generated[table] = names.ToHashSet(StringComparer.Ordinal);
     }

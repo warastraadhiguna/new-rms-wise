@@ -13,7 +13,8 @@ replicas are read-only; every node document has an outbox row; sync is idempoten
 
 Rows travel as they are stored: column name → value. `null`; strings; numbers for integers and booleans (0/1);
 decimals as strings (`"12500.0000"`); `DATETIME(3)` as `"2026-11-22 03:15:00.123"` (UTC); `DATE` as `"2026-11-22"`;
-JSON columns as their JSON text. Generated columns (e.g. `settings.branch_key`) are never sent or written.
+JSON columns as their JSON text. Generated columns (VIRTUAL/STORED GENERATED, e.g. `settings.branch_key`) are never sent or
+written; columns with DEFAULT CURRENT_TIMESTAMP (`created_at`, `updated_at`) are ordinary data and travel as stored.
 
 ## GET /pull?since={version}&limit={n}
 

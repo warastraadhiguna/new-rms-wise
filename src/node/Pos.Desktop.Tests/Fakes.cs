@@ -451,12 +451,13 @@ public sealed class FakeNodeApi : INodeApi
         return Task.FromResult<IReadOnlyList<UncountedProduct>>(Uncounted.ToList());
     }
 
-    public Task<StockCountInfo> ZeroUncountedAsync(Guid countId, IReadOnlyList<Guid> productIds, CancellationToken ct = default)
+    public Task<StockCountInfo> ZeroUncountedAsync(Guid countId, IReadOnlyList<UncountedProduct> buckets, CancellationToken ct = default)
     {
+        var productIds = buckets.Select(b => b.ProductId).ToList();
         Calls.Add($"zero:{string.Join(",", productIds)}");
         var count = StockCounts[countId];
         var zeroed = Uncounted.Where(u => productIds.Contains(u.ProductId)).Select(u => new StockCountLine(Guid.CreateVersion7(), u.ProductId, u.Sku,
-            u.Name, u.BaseUnitCode, null, null, null, 0m, null, true, DateTime.UtcNow, "Staf Gudang")).ToList();
+            u.Name, u.BaseUnitCode, null, null, u.ExpiryDate, 0m, null, true, DateTime.UtcNow, "Staf Gudang")).ToList();
         Uncounted.RemoveAll(u => productIds.Contains(u.ProductId));
         StockCounts[countId] = count with { Lines = [.. count.Lines, .. zeroed] };
         return Task.FromResult(StockCounts[countId]);

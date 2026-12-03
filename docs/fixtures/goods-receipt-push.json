@@ -1,35 +1,36 @@
 {
   "doc_type": "GOODS_RECEIPT",
   "refs": {
-    "node": "01a23b09-0baa-774f-b751-8d096f958eaa",
-    "location": "01a23b09-0bb7-7723-8e84-eff76a3ef105",
-    "damaged_location": "01a23b09-1d89-78f7-95e4-c17a90f8c3aa",
-    "product": "01a23b09-368d-7519-be21-40c16c92a5cb",
-    "product_unit": "01a23b09-3693-7904-b856-c0804a59ce11",
-    "purchase_order": "01a23b09-36a0-7fd4-af47-04def2655eaf",
-    "purchase_order_line": "01a23b09-36a0-7b80-adfb-e9f55495bafe",
-    "supplier": "01a23b09-36a0-701c-8336-4f3f86264ea2",
-    "user": "01a23b09-36ae-7fa9-bee9-f6f924bb9887"
+    "node": "01a23cee-e3e1-73c7-8415-a174cc5089f9",
+    "location": "01a23cee-e3ee-71a7-950f-e37950b9a86b",
+    "damaged_location": "01a23cee-ecaa-7705-a293-1152a1a9b1e1",
+    "product": "01a23cee-f56f-7561-8986-030e7568c35c",
+    "product_unit": "01a23cee-f579-72f9-89b2-18ccac2ad793",
+    "purchase_order": "01a23cee-f598-7c0e-855d-ad9c1d0c0c6c",
+    "purchase_order_line": "01a23cee-f59c-78f0-b0c2-36f9bdabd95e",
+    "supplier": "01a23cee-f598-79d2-b9b6-351d761f1723",
+    "user": "01a23cee-f5b7-7ef5-8af2-4b2c464dbe48"
   },
   "payload": {
     "format": 2,
-    "node_id": "01a23b09-0baa-774f-b751-8d096f958eaa",
+    "node_id": "01a23cee-e3e1-73c7-8415-a174cc5089f9",
     "tables": [
       {
         "table": "goods_receipts",
         "rows": [
           {
-            "id": "01a23b09-36c7-75f0-8b6c-abb149acf138",
-            "node_id": "01a23b09-0baa-774f-b751-8d096f958eaa",
-            "number": "TK01-TB-202612-000004",
+            "id": "01a23cee-f61a-7bf6-b4c0-b9f9a40ff4e9",
+            "node_id": "01a23cee-e3e1-73c7-8415-a174cc5089f9",
+            "number": "TK01-TB-202612-000001",
             "source": "SUPPLIER",
             "delivery_note_id": null,
-            "purchase_order_id": "01a23b09-36a0-7fd4-af47-04def2655eaf",
-            "supplier_id": "01a23b09-36a0-701c-8336-4f3f86264ea2",
+            "purchase_order_id": "01a23cee-f598-7c0e-855d-ad9c1d0c0c6c",
+            "supplier_id": "01a23cee-f598-79d2-b9b6-351d761f1723",
             "supplier_doc_no": "SJ-001",
-            "received_at": "2026-12-03 08:33:09.649",
+            "received_at": "2026-12-03 17:23:43.953",
             "notes": "kardus penyok",
-            "created_by": "01a23b09-36ae-7fa9-bee9-f6f924bb9887"
+            "created_by": "01a23cee-f5b7-7ef5-8af2-4b2c464dbe48",
+            "created_at": "2026-12-03 17:23:43.957"
           }
         ]
       },
@@ -37,14 +38,14 @@
         "table": "goods_receipt_lines",
         "rows": [
           {
-            "id": "01a23b09-3811-7715-9f9e-25cf36207254",
-            "goods_receipt_id": "01a23b09-36c7-75f0-8b6c-abb149acf138",
+            "id": "01a23cee-f8d2-7459-9e99-9ede86671653",
+            "goods_receipt_id": "01a23cee-f61a-7bf6-b4c0-b9f9a40ff4e9",
             "line_no": 1,
             "delivery_note_line_id": null,
-            "purchase_order_line_id": "01a23b09-36a0-7b80-adfb-e9f55495bafe",
-            "product_id": "01a23b09-368d-7519-be21-40c16c92a5cb",
-            "product_unit_id": "01a23b09-3693-7904-b856-c0804a59ce11",
-            "location_id": "01a23b09-0bb7-7723-8e84-eff76a3ef105",
+            "purchase_order_line_id": "01a23cee-f59c-78f0-b0c2-36f9bdabd95e",
+            "product_id": "01a23cee-f56f-7561-8986-030e7568c35c",
+            "product_unit_id": "01a23cee-f579-72f9-89b2-18ccac2ad793",
+            "location_id": "01a23cee-e3ee-71a7-950f-e37950b9a86b",
             "expiry_date": "2027-03-31",
             "qty": "6.0000",
             "conversion": "1.0000",
@@ -55,20 +56,20 @@
             "notes": null
           },
           {
-            "id": "01a23b09-3811-7d03-94bc-6ab276c0c1a5",
-            "goods_receipt_id": "01a23b09-36c7-75f0-8b6c-abb149acf138",
+            "id": "01a23cee-f8d2-7572-8e64-042a344d2432",
+            "goods_receipt_id": "01a23cee-f61a-7bf6-b4c0-b9f9a40ff4e9",
             "line_no": 2,
             "delivery_note_line_id": null,
-            "purchase_order_line_id": "01a23b09-36a0-7b80-adfb-e9f55495bafe",
-            "product_id": "01a23b09-368d-7519-be21-40c16c92a5cb",
-            "product_unit_id": "01a23b09-3693-7904-b856-c0804a59ce11",
-            "location_id": "01a23b09-0bb7-7723-8e84-eff76a3ef105",
+            "purchase_order_line_id": "01a23cee-f59c-78f0-b0c2-36f9bdabd95e",
+            "product_id": "01a23cee-f56f-7561-8986-030e7568c35c",
+            "product_unit_id": "01a23cee-f579-72f9-89b2-18ccac2ad793",
+            "location_id": "01a23cee-e3ee-71a7-950f-e37950b9a86b",
             "expiry_date": "2027-06-30",
             "qty": "2.0000",
             "conversion": "1.0000",
             "base_qty": "2.0000",
             "damaged_base_qty": "1.0000",
-            "damaged_location_id": "01a23b09-1d89-78f7-95e4-c17a90f8c3aa",
+            "damaged_location_id": "01a23cee-ecaa-7705-a293-1152a1a9b1e1",
             "unit_cost": null,
             "notes": null
           }
@@ -78,40 +79,43 @@
         "table": "stock_ledger",
         "rows": [
           {
-            "id": "01a23b09-381a-75d2-ab7f-f671b00e4865",
-            "node_id": "01a23b09-0baa-774f-b751-8d096f958eaa",
-            "location_id": "01a23b09-0bb7-7723-8e84-eff76a3ef105",
-            "product_id": "01a23b09-368d-7519-be21-40c16c92a5cb",
-            "expiry_date": "2027-03-31",
-            "base_qty": "6.0000",
-            "doc_type": "GOODS_RECEIPT",
-            "doc_id": "01a23b09-36c7-75f0-8b6c-abb149acf138",
-            "doc_line_id": "01a23b09-3811-7715-9f9e-25cf36207254",
-            "occurred_at": "2026-12-03 08:33:09.649"
-          },
-          {
-            "id": "01a23b09-381a-770b-baf5-90966e52f63d",
-            "node_id": "01a23b09-0baa-774f-b751-8d096f958eaa",
-            "location_id": "01a23b09-1d89-78f7-95e4-c17a90f8c3aa",
-            "product_id": "01a23b09-368d-7519-be21-40c16c92a5cb",
-            "expiry_date": "2027-06-30",
-            "base_qty": "1.0000",
-            "doc_type": "GOODS_RECEIPT",
-            "doc_id": "01a23b09-36c7-75f0-8b6c-abb149acf138",
-            "doc_line_id": "01a23b09-3811-7d03-94bc-6ab276c0c1a5",
-            "occurred_at": "2026-12-03 08:33:09.649"
-          },
-          {
-            "id": "01a23b09-381a-7ba5-9e11-b8cfd3c53d12",
-            "node_id": "01a23b09-0baa-774f-b751-8d096f958eaa",
-            "location_id": "01a23b09-0bb7-7723-8e84-eff76a3ef105",
-            "product_id": "01a23b09-368d-7519-be21-40c16c92a5cb",
+            "id": "01a23cee-f8df-7131-a03f-7481c33681c6",
+            "node_id": "01a23cee-e3e1-73c7-8415-a174cc5089f9",
+            "location_id": "01a23cee-e3ee-71a7-950f-e37950b9a86b",
+            "product_id": "01a23cee-f56f-7561-8986-030e7568c35c",
             "expiry_date": "2027-06-30",
             "base_qty": "2.0000",
             "doc_type": "GOODS_RECEIPT",
-            "doc_id": "01a23b09-36c7-75f0-8b6c-abb149acf138",
-            "doc_line_id": "01a23b09-3811-7d03-94bc-6ab276c0c1a5",
-            "occurred_at": "2026-12-03 08:33:09.649"
+            "doc_id": "01a23cee-f61a-7bf6-b4c0-b9f9a40ff4e9",
+            "doc_line_id": "01a23cee-f8d2-7572-8e64-042a344d2432",
+            "occurred_at": "2026-12-03 17:23:43.953",
+            "created_at": "2026-12-03 17:23:43.968"
+          },
+          {
+            "id": "01a23cee-f8df-7338-acc6-00a407d7c21c",
+            "node_id": "01a23cee-e3e1-73c7-8415-a174cc5089f9",
+            "location_id": "01a23cee-e3ee-71a7-950f-e37950b9a86b",
+            "product_id": "01a23cee-f56f-7561-8986-030e7568c35c",
+            "expiry_date": "2027-03-31",
+            "base_qty": "6.0000",
+            "doc_type": "GOODS_RECEIPT",
+            "doc_id": "01a23cee-f61a-7bf6-b4c0-b9f9a40ff4e9",
+            "doc_line_id": "01a23cee-f8d2-7459-9e99-9ede86671653",
+            "occurred_at": "2026-12-03 17:23:43.953",
+            "created_at": "2026-12-03 17:23:43.967"
+          },
+          {
+            "id": "01a23cee-f8df-76a7-b2d0-ab4437ea5887",
+            "node_id": "01a23cee-e3e1-73c7-8415-a174cc5089f9",
+            "location_id": "01a23cee-ecaa-7705-a293-1152a1a9b1e1",
+            "product_id": "01a23cee-f56f-7561-8986-030e7568c35c",
+            "expiry_date": "2027-06-30",
+            "base_qty": "1.0000",
+            "doc_type": "GOODS_RECEIPT",
+            "doc_id": "01a23cee-f61a-7bf6-b4c0-b9f9a40ff4e9",
+            "doc_line_id": "01a23cee-f8d2-7572-8e64-042a344d2432",
+            "occurred_at": "2026-12-03 17:23:43.953",
+            "created_at": "2026-12-03 17:23:43.968"
           }
         ]
       }

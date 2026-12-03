@@ -147,8 +147,8 @@ public sealed class NodeApiClient(HttpClient http, SessionState session, Desktop
     public async Task<IReadOnlyList<UncountedProduct>> GetUncountedAsync(Guid countId, CancellationToken ct = default) =>
         await SendAsync<List<UncountedProduct>>(HttpMethod.Get, $"api/v1/stock-counts/{countId}/uncounted", null, authenticated: true, withDevice: false, ct);
 
-    public Task<StockCountInfo> ZeroUncountedAsync(Guid countId, IReadOnlyList<Guid> productIds, CancellationToken ct = default) =>
-        SendAsync<StockCountInfo>(HttpMethod.Post, $"api/v1/stock-counts/{countId}/zero", new { ProductIds = productIds }, authenticated: true, withDevice: false, ct);
+    public Task<StockCountInfo> ZeroUncountedAsync(Guid countId, IReadOnlyList<UncountedProduct> buckets, CancellationToken ct = default) =>
+        SendAsync<StockCountInfo>(HttpMethod.Post, $"api/v1/stock-counts/{countId}/zero", new { Buckets = buckets.Select(b => new { b.ProductId, b.ExpiryDate }).ToList() }, authenticated: true, withDevice: false, ct);
 
     public Task<StockCountInfo> SubmitStockCountAsync(Guid countId, CancellationToken ct = default) =>
         SendAsync<StockCountInfo>(HttpMethod.Post, $"api/v1/stock-counts/{countId}/submit", new { }, authenticated: true, withDevice: false, ct);

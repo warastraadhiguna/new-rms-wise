@@ -328,11 +328,11 @@ public sealed partial class StockCountViewModel : FormTab
     {
         if (Current is not { } count || SelectedUncounted is not { } product)
             return;
-        if (!_dialogs.Confirm($"{product.Name} tidak dihitung dan dianggap 0 (stok sistemnya akan dinolkan setelah disetujui pusat)?"))
+        if (!_dialogs.Confirm($"{product.Name} {product.ExpiryText} tidak dihitung dan dianggap 0 (stok sistemnya akan dinolkan setelah disetujui pusat)?"))
             return;
         try
         {
-            Show(await _api.ZeroUncountedAsync(count.Id, [product.ProductId]));
+            Show(await _api.ZeroUncountedAsync(count.Id, [product]));
             await LoadUncountedAsync();
             InfoMessage = $"{product.Name} dianggap 0.";
         }
@@ -353,7 +353,7 @@ public sealed partial class StockCountViewModel : FormTab
             await LoadUncountedAsync();
             if (Uncounted.Count > 0)
             {
-                StatusMessage = $"{Uncounted.Count} barang punya stok sistem tapi belum dihitung: scan untuk menghitung, atau pilih lalu Anggap 0 [F4].";
+                StatusMessage = $"{Uncounted.Count} barang/expired punya stok sistem tapi belum dihitung: scan untuk menghitung, atau pilih lalu Anggap 0 [F4].";
                 RequestFocus("uncounted");
                 return;
             }

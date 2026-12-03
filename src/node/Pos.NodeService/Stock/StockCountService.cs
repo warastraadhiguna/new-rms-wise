@@ -24,7 +24,10 @@ public sealed record CreateStockCountRequest(Guid Id, Guid LocationId, string Sc
 /// <param name="Mode">New (first scan), Add ("Tambah") or Replace ("Ganti").</param>
 public sealed record CountLineRequest(Guid ProductUnitId, decimal Qty, DateOnly? ExpiryDate, CountMode Mode = CountMode.New);
 
-public sealed record ZeroProductsRequest(IReadOnlyList<Guid>? ProductIds);
+public sealed record CountBucket(Guid ProductId, DateOnly? ExpiryDate);
+
+/// <summary>"Anggap 0" for these uncounted buckets (product + expiry).</summary>
+public sealed record ZeroProductsRequest(IReadOnlyList<CountBucket>? Buckets);
 
 /// <param name="SystemQty">Null while the session is counted blind.</param>
 public sealed record StockCountLineDto(
@@ -40,8 +43,8 @@ public sealed record StockCountDto(
     DateTime StartedAt, DateTime? SubmittedAt, string? Notes, string CreatedByName, string TimeZone, bool Blind,
     IReadOnlyList<StockCountLineDto> Lines);
 
-/// <summary>A product with system stock at the location that nobody counted (FULL scope, before submitting).</summary>
-public sealed record UncountedProductDto(Guid ProductId, string Sku, string Name, string BaseUnitCode, decimal? SystemQty);
+/// <summary>A bucket (product + expiry) with system stock at the location that nobody counted (FULL scope, before submitting).</summary>
+public sealed record UncountedProductDto(Guid ProductId, string Sku, string Name, DateOnly? ExpiryDate, string BaseUnitCode, decimal? SystemQty);
 
 /// <summary>"Lembar Hitung": products at the location (in scope), no quantities.</summary>
 public sealed record CountSheetRowDto(string Sku, string Name, string? Category, string BaseUnitCode, bool TrackExpiry);
@@ -208,40 +211,34 @@ public sealed class StockCountService(TransactionRunner runner, NodeIdentity nod
         var session = await LoadSessionAsync(c, null, node, id, ct, forUpdate: false);
         var blind = session.Status == Counting && await BlindAsync(c, null, node, ct);
         return (await UncountedRowsAsync(c, null, session, ct))
-            .Select(r => new UncountedProductDto(r.ProductId, r.Sku, r.Name, r.BaseUnitCode, blind ? null : r.SystemQty)).ToList();
+            .Select(r => new UncountedProductDto(r.ProductId, r.Sku, r.Name, r.Expiry, r.BaseUnitCode, blind ? null : r.SystemQty)).ToList();
     }
 
-    /// <summary>"Anggap 0": every bucket with stock of these (uncounted) products is counted as 0.</summary>
+    /// <summary>"Anggap 0": these uncounted buckets (with system stock) are counted as 0.</summary>
     public async Task<StockCountDto> ZeroAsync(Guid id, ZeroProductsRequest request, Guid userId, CancellationToken ct = default)
     {
-        var products = request?.ProductIds ?? [];
-        if (products.Count == 0)
+        var buckets = request?.Buckets ?? [];
+        if (buckets.Count == 0)
             throw ApiException.Unprocessable("no_products", "Pilih barang yang dianggap 0.");
         var node = await nodeIdentity.GetAsync(ct);
         await runner.RunAsync(async (c, tx, token) =>
         {
             var session = await LockCountingAsync(c, tx, node, id, token);
-            var counted = (await c.QueryAsync<Guid>(new CommandDefinition(
-                "SELECT DISTINCT product_id FROM stock_count_lines WHERE stock_count_id = @id AND product_id IN @products",
-                new { id, products }, tx, cancellationToken: token))).ToHashSet();
-            if (counted.Count > 0)
-                throw ApiException.Conflict("already_counted", "Ada barang yang sudah dihitung; tidak bisa dianggap 0.");
-            var buckets = await c.QueryAsync<(Guid ProductId, DateTime ExpiryKey, decimal Qty)>(new CommandDefinition(
-                "SELECT product_id, expiry_key, base_qty FROM stock_balances WHERE location_id = @location AND product_id IN @products AND base_qty <> 0",
-                new { location = session.LocationId, products }, tx, cancellationToken: token));
+            var open = (await UncountedRowsAsync(c, tx, session, token, all: true)).ToDictionary(r => (r.ProductId, r.Expiry));
             var now = clock.GetUtcNow().UtcDateTime;
-            foreach (var b in buckets)
+            foreach (var bucket in buckets.Distinct())
             {
-                var expiry = StockExpiryKey.FromKey(DateOnly.FromDateTime(b.ExpiryKey));
+                if (!open.TryGetValue((bucket.ProductId, bucket.ExpiryDate), out var row))
+                    throw ApiException.Conflict("already_counted", "Ada barang/expired yang sudah dihitung atau tidak punya stok; tidak bisa dianggap 0.");
                 await c.ExecuteAsync(new CommandDefinition(
                     """
                     INSERT INTO stock_count_lines (id, stock_count_id, product_id, expiry_date, system_qty, counted_qty, is_zeroed, counted_at, counted_by)
-                    VALUES (@lineId, @id, @ProductId, @expiry, @Qty, 0, 1, @now, @userId)
+                    VALUES (@lineId, @id, @ProductId, @expiry, @SystemQty, 0, 1, @now, @userId)
                     """,
                     new
                     {
-                        lineId = Guid.CreateVersion7(), id, b.ProductId, expiry = expiry is { } e ? e.ToDateTime(TimeOnly.MinValue) : (DateTime?)null,
-                        b.Qty, now, userId,
+                        lineId = Guid.CreateVersion7(), id, row.ProductId, expiry = row.Expiry is { } e ? e.ToDateTime(TimeOnly.MinValue) : (DateTime?)null,
+                        row.SystemQty, now, userId,
                     }, tx, cancellationToken: token));
             }
             return 0;
@@ -265,7 +262,7 @@ public sealed class StockCountService(TransactionRunner runner, NodeIdentity nod
             var uncounted = await UncountedRowsAsync(c, tx, session, token);
             if (uncounted.Count > 0)
             {
-                throw ApiException.Conflict("uncounted", $"{uncounted.Count} barang punya stok sistem tapi belum dihitung: hitung atau anggap 0.",
+                throw ApiException.Conflict("uncounted", $"{uncounted.Count} barang/expired punya stok sistem tapi belum dihitung: hitung atau anggap 0.",
                     new Dictionary<string, object?> { ["uncounted_count"] = uncounted.Count });
             }
             await c.ExecuteAsync(new CommandDefinition(
@@ -297,23 +294,25 @@ public sealed class StockCountService(TransactionRunner runner, NodeIdentity nod
             cancellationToken: ct))).ToList();
     }
 
-    private static async Task<List<UncountedRow>> UncountedRowsAsync(MySqlConnection c, MySqlTransaction? tx, Session session, CancellationToken ct)
+    /// <summary>FULL scope (or <paramref name="all"/>): buckets with a non-zero balance at the location and no counted line.</summary>
+    private static async Task<List<UncountedRow>> UncountedRowsAsync(MySqlConnection c, MySqlTransaction? tx, Session session, CancellationToken ct,
+        bool all = false)
     {
-        if (session.Scope != StockCountRules.Full)
+        if (session.Scope != StockCountRules.Full && !all)
             return [];
         var stock = (await c.QueryAsync<UncountedRow>(new CommandDefinition(
             """
-            SELECT b.product_id AS ProductId, p.sku AS Sku, p.name AS Name, u.code AS BaseUnitCode, SUM(b.base_qty) AS SystemQty,
-                   SUM(b.base_qty <> 0) AS NonZero
+            SELECT b.product_id AS ProductId, p.sku AS Sku, p.name AS Name, b.expiry_key AS ExpiryKey, u.code AS BaseUnitCode,
+                   b.base_qty AS SystemQty
             FROM stock_balances b JOIN products p ON p.id = b.product_id JOIN units u ON u.id = p.base_unit_id
-            WHERE b.location_id = @LocationId
-            GROUP BY b.product_id, p.sku, p.name, u.code
-            ORDER BY p.name
+            WHERE b.location_id = @LocationId AND b.base_qty <> 0
+            ORDER BY p.name, b.expiry_key
             """, new { session.LocationId }, tx, cancellationToken: ct))).ToList();
-        var counted = await c.QueryAsync<Guid>(new CommandDefinition(
-            "SELECT DISTINCT product_id FROM stock_count_lines WHERE stock_count_id = @Id", new { session.Id }, tx, cancellationToken: ct));
-        var missing = StockCountRules.Uncounted(stock.Select(s => (s.ProductId, s.NonZero)), counted).ToHashSet();
-        return stock.Where(s => missing.Contains(s.ProductId)).ToList();
+        var counted = (await c.QueryAsync<(Guid ProductId, DateTime ExpiryKey)>(new CommandDefinition(
+            "SELECT product_id, expiry_key FROM stock_count_lines WHERE stock_count_id = @Id", new { session.Id }, tx, cancellationToken: ct)))
+            .Select(l => (l.ProductId, StockExpiryKey.FromKey(DateOnly.FromDateTime(l.ExpiryKey))));
+        var missing = StockCountRules.Uncounted(stock.Select(s => (s.ProductId, s.Expiry, s.SystemQty)), counted).ToHashSet();
+        return stock.Where(s => missing.Contains((s.ProductId, s.Expiry))).ToList();
     }
 
     private async Task<StockCountDto?> TryGetAsync(Guid id, CancellationToken ct)
@@ -449,8 +448,10 @@ public sealed class StockCountService(TransactionRunner runner, NodeIdentity nod
         public Guid ProductId { get; init; }
         public string Sku { get; init; } = "";
         public string Name { get; init; } = "";
+        public DateTime ExpiryKey { get; init; }
         public string BaseUnitCode { get; init; } = "";
         public decimal SystemQty { get; init; }
-        public decimal NonZero { get; init; }
+
+        public DateOnly? Expiry => StockExpiryKey.FromKey(DateOnly.FromDateTime(ExpiryKey));
     }
 }

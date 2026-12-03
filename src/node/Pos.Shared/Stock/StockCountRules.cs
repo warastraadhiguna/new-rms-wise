@@ -56,11 +56,16 @@ public static class StockCountRules
         };
     }
 
-    /// <summary>Products with system stock (any bucket not zero) that have no counted line.</summary>
-    public static IReadOnlyList<Guid> Uncounted(IEnumerable<(Guid ProductId, decimal BaseQty)> systemStock, IEnumerable<Guid> countedProducts)
+    /// <summary>
+    /// Buckets (product + expiry, null = no expiry) with system stock (not zero, negative included) that have no counted
+    /// line: each must be counted or set to 0 before a FULL count is submitted.
+    /// </summary>
+    public static IReadOnlyList<(Guid ProductId, DateOnly? ExpiryDate)> Uncounted(
+        IEnumerable<(Guid ProductId, DateOnly? ExpiryDate, decimal BaseQty)> systemStock,
+        IEnumerable<(Guid ProductId, DateOnly? ExpiryDate)> countedBuckets)
     {
-        var counted = countedProducts.ToHashSet();
-        return systemStock.Where(s => s.BaseQty != 0 && !counted.Contains(s.ProductId))
-            .Select(s => s.ProductId).Distinct().ToList();
+        var counted = countedBuckets.ToHashSet();
+        return systemStock.Where(s => s.BaseQty != 0 && !counted.Contains((s.ProductId, s.ExpiryDate)))
+            .Select(s => (s.ProductId, s.ExpiryDate)).Distinct().ToList();
     }
 }

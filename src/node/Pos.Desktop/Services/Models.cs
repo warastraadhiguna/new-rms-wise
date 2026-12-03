@@ -330,7 +330,11 @@ public sealed record StockCountInfo(
     DateTime StartedAt, DateTime? SubmittedAt, string? Notes, string CreatedByName, string TimeZone, bool Blind,
     IReadOnlyList<StockCountLine> Lines);
 
-public sealed record UncountedProduct(Guid ProductId, string Sku, string Name, string BaseUnitCode, decimal? SystemQty);
+/// <summary>A bucket (product + expiry) with system stock nobody counted.</summary>
+public sealed record UncountedProduct(Guid ProductId, string Sku, string Name, DateOnly? ExpiryDate, string BaseUnitCode, decimal? SystemQty)
+{
+    public string ExpiryText => ExpiryDate?.ToString("dd/MM/yyyy", System.Globalization.CultureInfo.InvariantCulture) ?? "";
+}
 
 public sealed record CountSheetRow(string Sku, string Name, string? Category, string BaseUnitCode, bool TrackExpiry);
 
@@ -426,7 +430,7 @@ public interface INodeApi
 
     Task<IReadOnlyList<UncountedProduct>> GetUncountedAsync(Guid countId, CancellationToken ct = default);
 
-    Task<StockCountInfo> ZeroUncountedAsync(Guid countId, IReadOnlyList<Guid> productIds, CancellationToken ct = default);
+    Task<StockCountInfo> ZeroUncountedAsync(Guid countId, IReadOnlyList<UncountedProduct> buckets, CancellationToken ct = default);
 
     Task<StockCountInfo> SubmitStockCountAsync(Guid countId, CancellationToken ct = default);
 

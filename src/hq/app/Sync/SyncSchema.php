@@ -62,7 +62,7 @@ final class SyncSchema
                 fn (object $c) => (string) ((array) $c)['name'],
                 DB::select(
                     "SELECT COLUMN_NAME AS name FROM information_schema.COLUMNS
-                     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND EXTRA NOT LIKE '%GENERATED%'
+                     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND EXTRA NOT LIKE '%VIRTUAL GENERATED%' AND EXTRA NOT LIKE '%STORED GENERATED%'
                      ORDER BY ORDINAL_POSITION",
                     [$table],
                 ),

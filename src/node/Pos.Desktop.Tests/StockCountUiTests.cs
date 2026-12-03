@@ -128,12 +128,12 @@ public class StockCountUiTests
     {
         NewSession(view);
         Scan(view, "5113", "1");
-        var forgotten = new UncountedProduct(Samples.AmplopId, "13589", "2023_amplop lebaran karakter", "PCS", null);
+        var forgotten = new UncountedProduct(Samples.AmplopId, "13589", "2023_amplop lebaran karakter", null, "PCS", null);
         _api.Uncounted.Add(forgotten);
 
         PressKey(Find<TextBox>(view, "SearchBox"), Key.F6);
         Assert.DoesNotContain(_api.Calls, c => c.StartsWith("submit-count", StringComparison.Ordinal));
-        Assert.Contains("1 barang punya stok sistem tapi belum dihitung", Find<TextBlock>(view, "StatusText").Text);
+        Assert.Contains("1 barang/expired punya stok sistem tapi belum dihitung", Find<TextBlock>(view, "StatusText").Text);
         var uncounted = Find<DataGrid>(view, "UncountedGrid");
         Assert.Equal(1, uncounted.Items.Count);
         Assert.True(Focused(view) is DependencyObject d && (ReferenceEquals(d, uncounted) || uncounted.IsAncestorOf(d)));

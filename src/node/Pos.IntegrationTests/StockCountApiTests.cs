@@ -169,15 +169,19 @@ public class StockCountApiTests(DatabaseFixture db) : IAsyncLifetime
         await CountAsync(token, session, counted.ProductUnitId, 4m);
 
         var (_, uncounted) = await _client.GetAsync($"/api/v1/stock-counts/{session}/uncounted", token);
-        var item = Assert.Single(uncounted.EnumerateArray());
-        Assert.Equal(forgotten.ProductId, item.GetProperty("product_id").GetGuid());
-        Assert.Equal(JsonValueKind.Null, item.GetProperty("system_qty").ValueKind);   // blind
+        Assert.Equal(2, uncounted.GetArrayLength());                                 // one per expiry bucket
+        Assert.All(uncounted.EnumerateArray(), i => Assert.Equal(forgotten.ProductId, i.GetProperty("product_id").GetGuid()));
+        Assert.Equal(JsonValueKind.Null, uncounted[0].GetProperty("system_qty").ValueKind);   // blind
 
         var (refused, why) = await _client.PostAsync($"/api/v1/stock-counts/{session}/submit", new { }, token);
-        Assert.Equal((HttpStatusCode.Conflict, "uncounted", 1), (refused, why.Str("code"), why.GetProperty("uncounted_count").GetInt32()));
+        Assert.Equal((HttpStatusCode.Conflict, "uncounted", 2), (refused, why.Str("code"), why.GetProperty("uncounted_count").GetInt32()));
 
         // "Anggap 0": one line per bucket with stock, counted 0.
-        var (_, zeroed) = await _client.PostAsync($"/api/v1/stock-counts/{session}/zero", new { ProductIds = new[] { forgotten.ProductId } }, token);
+        var (_, zeroed) = await _client.PostAsync($"/api/v1/stock-counts/{session}/zero", new
+        {
+            Buckets = new[] { new { forgotten.ProductId, ExpiryDate = (DateOnly?)new DateOnly(2027, 1, 31) },
+                new { forgotten.ProductId, ExpiryDate = (DateOnly?)new DateOnly(2027, 2, 28) } },
+        }, token);
         Assert.Equal(3, zeroed.GetProperty("lines").GetArrayLength());
         Assert.Equal(5m, await ScalarAsync<decimal>(
             "SELECT SUM(system_qty) FROM stock_count_lines WHERE stock_count_id = @session AND is_zeroed = 1", new { session }));
@@ -198,6 +202,33 @@ public class StockCountApiTests(DatabaseFixture db) : IAsyncLifetime
         var payload = await DocumentSnapshot.ReadAsync(c, null, SyncDocTypes.StockCount, session, default);
         Assert.Equal(["stock_counts", "stock_count_lines"], payload["tables"]!.AsArray().Select(t => t!["table"]!.GetValue<string>()));
         Assert.DoesNotContain("expiry_key", payload["tables"]![1]!["rows"]![0]!.AsObject().Select(p => p.Key));   // generated: never sent
+        // DEFAULT CURRENT_TIMESTAMP columns are real data: created_at travels exactly as stored.
+        var stored = await c.ExecuteScalarAsync<DateTime>("SELECT created_at FROM stock_counts WHERE id = @session", new { session });
+        Assert.Equal(stored.ToString("yyyy-MM-dd HH:mm:ss.fff", System.Globalization.CultureInfo.InvariantCulture), payload["tables"]![0]!["rows"]![0]!["created_at"]!.GetValue<string>());
+    }
+
+    [DatabaseFact]
+    public async Task A_second_expiry_of_a_counted_product_must_be_decided_before_submitting()
+    {
+        var location = await LocationAsync();
+        var product = await db.CreateSellableProductAsync(1000m, trackExpiry: true);
+        var e1 = new DateOnly(2027, 1, 31);
+        var e2 = new DateOnly(2027, 2, 28);
+        await StockAsync(location, product.ProductId, 3m, e1);
+        await StockAsync(location, product.ProductId, 2m, e2);
+        var (_, token) = await CounterAsync();
+        var session = await SessionAsync(token, location);
+        await CountAsync(token, session, product.ProductUnitId, 3m, e1);
+
+        var (refused, why) = await _client.PostAsync($"/api/v1/stock-counts/{session}/submit", new { }, token);
+        Assert.Equal((HttpStatusCode.Conflict, "uncounted"), (refused, why.Str("code")));
+        var (_, uncounted) = await _client.GetAsync($"/api/v1/stock-counts/{session}/uncounted", token);
+        Assert.Equal("2027-02-28", Assert.Single(uncounted.EnumerateArray()).Str("expiry_date"));
+
+        // Decided by counting it (0 found would be "anggap 0"): now it can be submitted.
+        await CountAsync(token, session, product.ProductUnitId, 1m, e2);
+        var (ok, _) = await _client.PostAsync($"/api/v1/stock-counts/{session}/submit", new { }, token);
+        Assert.Equal(HttpStatusCode.OK, ok);
     }
 
     [DatabaseFact]

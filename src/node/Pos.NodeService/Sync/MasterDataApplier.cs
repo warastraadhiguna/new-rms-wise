@@ -93,7 +93,7 @@ public sealed class MasterDataApplier(DbConnectionFactory connections)
         var names = await c.QueryAsync<string>(new CommandDefinition(
             """
             SELECT COLUMN_NAME FROM information_schema.COLUMNS
-            WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = @table AND EXTRA NOT LIKE '%GENERATED%'
+            WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = @table AND EXTRA NOT LIKE '%VIRTUAL GENERATED%' AND EXTRA NOT LIKE '%STORED GENERATED%'
             """, new { table }, tx, cancellationToken: ct));
         return _columns[table] = names.ToHashSet(StringComparer.Ordinal);
     }

@@ -142,6 +142,7 @@
             <DataGrid.Columns>
                 <DataGridTextColumn Header="Belum Dihitung: Kode" Binding="{Binding Sku}" Width="150" />
                 <DataGridTextColumn Header="Nama Barang" Binding="{Binding Name}" Width="*" />
+                <DataGridTextColumn Header="Expired" Binding="{Binding ExpiryText}" Width="90" />
                 <DataGridTextColumn Header="Satuan" Binding="{Binding BaseUnitCode}" Width="70" />
             </DataGrid.Columns>
         </DataGrid>

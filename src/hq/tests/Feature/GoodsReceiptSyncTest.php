@@ -17,6 +17,11 @@ it('accepts the node goods receipt and shows it on the PO with damaged goods and
     push($node, [$doc])->assertOk()->assertJsonPath('results.0.status', 'accepted');
     push($node, [$doc])->assertJsonPath('results.0.status', 'duplicate');
 
+    // created_at (DEFAULT CURRENT_TIMESTAMP at the node) arrives exactly as the node stored it.
+    $nodeCreated = $doc['payload']['tables'][0]['rows'][0]['created_at'];
+    expect($nodeCreated)->not->toBeNull()
+        ->and(DB::table('goods_receipts')->where('id', $doc['doc_id'])->value('created_at'))->toBe($nodeCreated);
+
     $line = poService()->lines($refs['purchase_order'])[0];
     expect($line['received_qty'])->toBe('9.0000')
         ->and($line['damaged_qty'])->toBe('1.0000')
