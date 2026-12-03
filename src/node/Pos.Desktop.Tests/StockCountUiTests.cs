@@ -145,7 +145,7 @@ public class StockCountUiTests
 
         PressKey(Find<TextBox>(view, "SearchBox"), Key.F6);
         Assert.Contains(_api.Calls, c => c.StartsWith("submit-count", StringComparison.Ordinal));
-        Assert.Contains("SUBMITTED", Find<TextBlock>(view, "CountText").Text);
+        Assert.Contains("Menunggu pusat", Find<TextBlock>(view, "CountText").Text);
         Assert.Contains("diajukan ke pusat", Find<TextBlock>(view, "InfoText").Text);
     });
 
@@ -165,6 +165,35 @@ public class StockCountUiTests
         sessions.Focus();
         PressKey(sessions, Key.Enter);
         Assert.Contains(_api.Calls, c => c.StartsWith("count:", StringComparison.Ordinal));
+    });
+
+    [Fact]
+    public void Submitted_sessions_show_hq_s_decision_and_note_and_cannot_be_counted() => OnSta(() =>
+    {
+        var id = Guid.CreateVersion7();
+        _api.StockCounts[id] = new StockCountInfo(id, "TK01-SO-202612-000009", Rak.Id, Rak.Code, "FULL", [], "SUBMITTED", DateTime.UtcNow.AddDays(-1),
+            DateTime.UtcNow, null, "Staf Gudang", "Asia/Jakarta", false, [], "REJECTED", "Hitung ulang rak B");
+        var vm = new StockCountViewModel(_api, _dialogs, (_, _) => Task.CompletedTask);
+        var view = new StockCountView { DataContext = vm };
+        var window = Host(view);
+        try
+        {
+            vm.Initialization.GetAwaiter().GetResult();
+            DoEvents();
+            var sessions = Find<DataGrid>(view, "SessionsGrid");
+            var row = (StockCountSummary)Assert.Single(sessions.Items.Cast<object>());
+            Assert.Equal(("Ditolak", "Hitung ulang rak B"), (row.StatusText, row.DecisionNotes));
+
+            sessions.SelectedIndex = 0;
+            sessions.Focus();
+            PressKey(sessions, Key.Enter);
+            Assert.Contains("Ditolak · Catatan pusat: Hitung ulang rak B", Find<TextBlock>(view, "CountText").Text);
+            Assert.False(Find<TextBox>(view, "SearchBox").IsEnabled);
+        }
+        finally
+        {
+            window.Close();
+        }
     });
 
     [Fact]

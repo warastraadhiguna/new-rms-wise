@@ -83,3 +83,13 @@ public static class StockExpiryKey
 
     public static DateOnly? FromKey(DateOnly key) => key == NoExpiry ? null : key;
 }
+
+/// <summary>Codes of the system reasons (reasons.code): fixed, never deleted, only the name can change.</summary>
+public static class ReasonCodes
+{
+    /// <summary>"Selisih stok opname": the adjustment of an approved stock count.</summary>
+    public const string StockCount = "STOCK_COUNT";
+
+    /// <summary>"Saldo awal": opening stock (the adjustment of an approved Stok Awal count).</summary>
+    public const string Opening = "OPENING";
+}

@@ -438,7 +438,7 @@ public sealed class FakeNodeApi : INodeApi
         Calls.Add($"counts:{status}");
         return Task.FromResult<IReadOnlyList<StockCountSummary>>(StockCounts.Values.Where(c => status is null or "" || c.Status == status)
             .Select(c => new StockCountSummary(c.Id, c.Number, c.LocationId, c.LocationCode, c.Scope, c.Status, c.StartedAt, c.SubmittedAt,
-                c.CreatedByName, c.Lines.Count, c.Notes, c.TimeZone)).ToList());
+                c.CreatedByName, c.Lines.Count, c.Notes, c.TimeZone, c.Decision, c.DecisionNotes)).ToList());
     }
 
     public Task<StockCountInfo> CreateStockCountAsync(CreateStockCountRequest request, CancellationToken ct = default)

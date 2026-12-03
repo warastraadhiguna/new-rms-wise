@@ -20,10 +20,19 @@ class ReasonController extends Controller
 {
     public const TYPES = ['SALE_VOID' => 'Void penjualan', 'RETURN' => 'Retur', 'ADJUSTMENT' => 'Penyesuaian stok'];
 
+    /**
+     * System reasons (reasons.code): created by pos:setup, never deleted, type fixed, only the name can change (like
+     * payment method RETURN). code => [type, default name, older name adopted by pos:setup].
+     */
+    public const SYSTEM = [
+        'STOCK_COUNT' => ['ADJUSTMENT', 'Selisih stok opname', 'Selisih stok opname'],
+        'OPENING' => ['ADJUSTMENT', 'Saldo awal', 'Saldo awal (OPENING)'],
+    ];
+
     public function index(): Response
     {
         return Inertia::render('settings/reasons', [
-            'items' => DB::table('reasons')->whereNull('deleted_at')->orderBy('type')->orderBy('name')->get(['id', 'type', 'name', 'version']),
+            'items' => DB::table('reasons')->whereNull('deleted_at')->orderBy('type')->orderBy('name')->get(['id', 'type', 'code', 'name', 'version']),
             'types' => self::TYPES,
         ]);
     }
@@ -37,15 +46,24 @@ class ReasonController extends Controller
 
     public function update(Request $request, string $id, MasterDataWriter $writer): RedirectResponse
     {
-        abort_unless(DB::table('reasons')->where('id', $id)->whereNull('deleted_at')->exists(), 404);
-        $writer->update('reasons', $id, $this->validated($request, $id));
+        $row = DB::table('reasons')->where('id', $id)->whereNull('deleted_at')->first(['code', 'type']);
+        abort_unless($row !== null, 404);
+        $values = $this->validated($request, $id);
+        if ($row->code !== null && $values['type'] !== $row->type) {
+            throw ValidationException::withMessages(['type' => 'Alasan sistem: jenisnya tidak bisa diubah, hanya namanya.']);
+        }
+        $writer->update('reasons', $id, $values);
 
         return $this->saved('Alasan diperbarui.');
     }
 
     public function destroy(string $id, MasterDataWriter $writer): RedirectResponse
     {
-        abort_unless(DB::table('reasons')->where('id', $id)->whereNull('deleted_at')->exists(), 404);
+        $row = DB::table('reasons')->where('id', $id)->whereNull('deleted_at')->first(['code']);
+        abort_unless($row !== null, 404);
+        if ($row->code !== null) {
+            throw ValidationException::withMessages(['delete' => 'Alasan sistem tidak bisa dihapus; namanya boleh diubah.']);
+        }
         $writer->delete('reasons', $id);
 
         return $this->saved('Alasan dihapus.');

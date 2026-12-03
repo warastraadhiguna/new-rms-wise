@@ -34,14 +34,16 @@ public sealed record StockCountLineDto(
     Guid Id, Guid ProductId, string Sku, string Name, string BaseUnitCode, string? UnitCode, decimal? EnteredQty, DateOnly? ExpiryDate,
     decimal CountedQty, decimal? SystemQty, bool IsZeroed, DateTime CountedAt, string CountedByName);
 
+/// <param name="Decision">HQ decision APPROVED / REJECTED (pulled), null while waiting or counting.</param>
+/// <param name="DecisionNotes">HQ note (required on a rejection).</param>
 public sealed record StockCountSummaryDto(
     Guid Id, string Number, Guid LocationId, string LocationCode, string Scope, string Status, DateTime StartedAt, DateTime? SubmittedAt,
-    string CreatedByName, int LineCount, string? Notes, string TimeZone);
+    string CreatedByName, int LineCount, string? Notes, string TimeZone, string? Decision = null, string? DecisionNotes = null);
 
 public sealed record StockCountDto(
     Guid Id, string Number, Guid LocationId, string LocationCode, string Scope, IReadOnlyList<Guid> CategoryIds, string Status,
     DateTime StartedAt, DateTime? SubmittedAt, string? Notes, string CreatedByName, string TimeZone, bool Blind,
-    IReadOnlyList<StockCountLineDto> Lines);
+    IReadOnlyList<StockCountLineDto> Lines, string? Decision = null, string? DecisionNotes = null);
 
 /// <summary>A bucket (product + expiry) with system stock at the location that nobody counted (FULL scope, before submitting).</summary>
 public sealed record UncountedProductDto(Guid ProductId, string Sku, string Name, DateOnly? ExpiryDate, string BaseUnitCode, decimal? SystemQty);
@@ -82,7 +84,7 @@ public sealed class StockCountService(TransactionRunner runner, NodeIdentity nod
             HeaderSql + " WHERE s.node_id = @nodeId AND (@status = '' OR s.status = @status) ORDER BY s.started_at DESC LIMIT 200",
             new { nodeId = node.Id, status = status ?? "" }, cancellationToken: ct));
         return rows.Select(r => new StockCountSummaryDto(r.Id, r.Number, r.LocationId, r.LocationCode, r.Scope, r.Status, Utc(r.StartedAt),
-            r.SubmittedAt is { } s ? Utc(s) : null, r.CreatedByName, (int)r.LineCount, r.Notes, node.TimeZone)).ToList();
+            r.SubmittedAt is { } s ? Utc(s) : null, r.CreatedByName, (int)r.LineCount, r.Notes, node.TimeZone, r.Decision, r.DecisionNotes)).ToList();
     }
 
     public async Task<StockCountDto> CreateAsync(CreateStockCountRequest request, Guid userId, CancellationToken ct = default)
@@ -341,7 +343,7 @@ public sealed class StockCountService(TransactionRunner runner, NodeIdentity nod
                 Utc(l.CountedAt), l.CountedByName))
             .ToList();
         return new StockCountDto(h.Id, h.Number, h.LocationId, h.LocationCode, h.Scope, Categories(h.ScopeFilter), h.Status, Utc(h.StartedAt),
-            h.SubmittedAt is { } s ? Utc(s) : null, h.Notes, h.CreatedByName, node.TimeZone, blind, lines);
+            h.SubmittedAt is { } s ? Utc(s) : null, h.Notes, h.CreatedByName, node.TimeZone, blind, lines, h.Decision, h.DecisionNotes);
     }
 
     private static async Task<Session> LockCountingAsync(MySqlConnection c, MySqlTransaction tx, NodeInfo node, Guid id, CancellationToken ct)
@@ -384,9 +386,10 @@ public sealed class StockCountService(TransactionRunner runner, NodeIdentity nod
         """
         SELECT s.id AS Id, s.number AS Number, s.location_id AS LocationId, l.code AS LocationCode, s.scope AS Scope,
                s.scope_filter AS ScopeFilter, s.status AS Status, s.started_at AS StartedAt, s.submitted_at AS SubmittedAt,
-               s.notes AS Notes, u.full_name AS CreatedByName,
+               s.notes AS Notes, u.full_name AS CreatedByName, a.decision AS Decision, a.notes AS DecisionNotes,
                (SELECT COUNT(*) FROM stock_count_lines x WHERE x.stock_count_id = s.id) AS LineCount
         FROM stock_counts s JOIN locations l ON l.id = s.location_id JOIN users u ON u.id = s.created_by
+        LEFT JOIN stock_count_approvals a ON a.stock_count_id = s.id
         """;
 
     private sealed record Session(Guid Id, Guid LocationId, string Scope, IReadOnlyList<Guid> CategoryIds, string Status);
@@ -405,6 +408,8 @@ public sealed class StockCountService(TransactionRunner runner, NodeIdentity nod
         public string? Notes { get; init; }
         public string CreatedByName { get; init; } = "";
         public long LineCount { get; init; }
+        public string? Decision { get; init; }
+        public string? DecisionNotes { get; init; }
     }
 
     private sealed class LineRow

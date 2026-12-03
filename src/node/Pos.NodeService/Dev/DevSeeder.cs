@@ -212,7 +212,7 @@ public sealed class DevSeeder(TransactionRunner runner, TimeProvider clock, ILog
             await Exec("INSERT INTO settings (id, branch_id, setting_key, setting_value) VALUES (@id, NULL, @key, JSON_QUOTE(@value))",
                 new { id = Id(), key, value });
         }
-        await Exec("INSERT INTO reasons (id, type, name) VALUES (@id, 'ADJUSTMENT', 'Saldo awal (OPENING)')", new { id = Id() });
+        await Exec("INSERT INTO reasons (id, type, code, name) VALUES (@id, 'ADJUSTMENT', 'OPENING', 'Saldo awal')", new { id = Id() });
         await SeedSalesAfterCareAsync(c, tx, ct);
     }
 
@@ -234,7 +234,6 @@ public sealed class DevSeeder(TransactionRunner runner, TimeProvider clock, ILog
                  {
                      ("SALE_VOID", "Salah input"), ("SALE_VOID", "Pembeli batal"), ("SALE_VOID", "Salah harga"),
                      ("RETURN", "Barang rusak"), ("RETURN", "Salah barang"), ("RETURN", "Kedaluwarsa"), ("RETURN", "Tidak cocok"),
-                     ("ADJUSTMENT", StockCountAdjuster.OpnameReasonName),
                  })
         {
             changes += await Exec(
@@ -242,6 +241,15 @@ public sealed class DevSeeder(TransactionRunner runner, TimeProvider clock, ILog
                 INSERT INTO reasons (id, type, name) SELECT @id, @type, @name FROM DUAL
                 WHERE NOT EXISTS (SELECT 1 FROM reasons WHERE type = @type AND name = @name AND deleted_at IS NULL)
                 """, new { id = Guid.CreateVersion7(), type, name });
+        }
+        // System reasons (fixed code, Tugas 17): opening stock and approved stock counts.
+        foreach (var (code, name) in new[] { (ReasonCodes.Opening, "Saldo awal"), (ReasonCodes.StockCount, "Selisih stok opname") })
+        {
+            changes += await Exec(
+                """
+                INSERT INTO reasons (id, type, code, name) SELECT @id, 'ADJUSTMENT', @code, @name FROM DUAL
+                WHERE NOT EXISTS (SELECT 1 FROM reasons WHERE code = @code)
+                """, new { id = Guid.CreateVersion7(), code, name });
         }
         var withoutDamaged = await c.QueryAsync<Guid>(new CommandDefinition(
             "SELECT n.id FROM nodes n WHERE NOT EXISTS (SELECT 1 FROM locations l WHERE l.node_id = n.id AND l.type = 'DAMAGED')",

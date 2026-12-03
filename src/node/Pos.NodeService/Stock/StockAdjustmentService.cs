@@ -40,7 +40,7 @@ public sealed record StockAdjustmentSummaryDto(
 
 /// <summary>
 /// Penyesuaian Stok manual (stock.adjust): barang hilang, rusak, dibuang, kedaluwarsa dimusnahkan. Location, reason
-/// (ADJUSTMENT reasons from HQ; the stock-count reason is for approved counts only), keterangan required, lines with a
+/// (ADJUSTMENT reasons from HQ; the system reasons STOCK_COUNT and OPENING are for approved counts only), keterangan required, lines with a
 /// signed quantity in any unit and the expiry for products that track it (posted into that exact bucket). A line above
 /// setting stock.adjust_approval_qty needs stock.adjust.approve or a supervisor's approval token. Number PS, ledger,
 /// outbox STOCK_ADJUSTMENT in one transaction; client id (idempotent).
@@ -58,8 +58,7 @@ public sealed class StockAdjustmentService(TransactionRunner runner, NodeIdentit
             "SELECT id AS Id, code AS Code, name AS Name FROM locations WHERE node_id = @Id AND deleted_at IS NULL AND is_active = 1 ORDER BY code",
             new { node.Id }, cancellationToken: ct))).ToList();
         var reasons = (await c.QueryAsync<AdjustmentOptionDto>(new CommandDefinition(
-            "SELECT id AS Id, '' AS Code, name AS Name FROM reasons WHERE type = 'ADJUSTMENT' AND deleted_at IS NULL AND name <> @opname ORDER BY name",
-            new { opname = StockCountAdjuster.OpnameReasonName }, cancellationToken: ct))).ToList();
+            "SELECT id AS Id, '' AS Code, name AS Name FROM reasons WHERE type = 'ADJUSTMENT' AND deleted_at IS NULL AND code IS NULL ORDER BY name", cancellationToken: ct))).ToList();
         return new StockAdjustmentOptionsDto(locations, reasons, await LimitAsync(c, null, node, ct));
     }
 
@@ -93,8 +92,8 @@ public sealed class StockAdjustmentService(TransactionRunner runner, NodeIdentit
                 new { request.LocationId, nodeId = node.Id }, tx, cancellationToken: ct)) == 0)
             throw ApiException.Unprocessable("unknown_location", "Lokasi bukan lokasi node ini.");
         if (await c.ExecuteScalarAsync<int>(new CommandDefinition(
-                "SELECT COUNT(*) FROM reasons WHERE id = @ReasonId AND type = 'ADJUSTMENT' AND deleted_at IS NULL AND name <> @opname",
-                new { request.ReasonId, opname = StockCountAdjuster.OpnameReasonName }, tx, cancellationToken: ct)) == 0)
+                "SELECT COUNT(*) FROM reasons WHERE id = @ReasonId AND type = 'ADJUSTMENT' AND deleted_at IS NULL AND code IS NULL",
+                new { request.ReasonId }, tx, cancellationToken: ct)) == 0)
             throw ApiException.Unprocessable("unknown_reason", "Pilih alasan penyesuaian.");
 
         var requested = request.Lines ?? [];

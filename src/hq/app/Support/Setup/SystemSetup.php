@@ -4,6 +4,7 @@ namespace App\Support\Setup;
 
 use App\Auth\OwnerGuard;
 use App\Http\Controllers\Settings\PaymentMethodController;
+use App\Http\Controllers\Settings\ReasonController;
 use App\Support\MasterData\MasterDataWriter;
 use App\Support\MasterData\WriteContext;
 use App\Support\Settings\SettingCatalog;
@@ -33,7 +34,7 @@ final class SystemSetup
     public const REASONS = [
         'SALE_VOID' => ['Salah input', 'Pembeli batal', 'Salah harga'],
         'RETURN' => ['Barang rusak', 'Salah barang', 'Kedaluwarsa', 'Tidak cocok'],
-        'ADJUSTMENT' => ['Saldo awal (OPENING)', 'Barang rusak', 'Hilang', 'Kedaluwarsa', 'Selisih stok opname'],
+        'ADJUSTMENT' => ['Barang rusak', 'Hilang', 'Kedaluwarsa'],
     ];
 
     /** code => [name, permissions] — the node's defaults (DevSeeder) plus HQ_ADMIN for the web. */
@@ -77,6 +78,17 @@ final class SystemSetup
                         $created['reasons']++;
                     }
                 }
+            }
+            foreach (ReasonController::SYSTEM as $code => [$type, $name, $alias]) {
+                if (DB::table('reasons')->where('code', $code)->exists()) {
+                    continue;
+                }
+                // An older row with that name becomes the system reason (it keeps its id), else a new one is made.
+                $existing = DB::table('reasons')->where('type', $type)->whereIn('name', [$name, $alias])->whereNull('deleted_at')->orderBy('version')->value('id');
+                $existing !== null
+                    ? $this->writer->update('reasons', (string) $existing, ['code' => $code], $context)
+                    : $this->writer->create('reasons', ['type' => $type, 'code' => $code, 'name' => $name], $context);
+                $created['reasons']++;
             }
             foreach (self::ROLES as $code => [$name, $permissions]) {
                 if (! DB::table('roles')->where('code', $code)->exists()) {

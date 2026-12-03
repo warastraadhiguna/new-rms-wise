@@ -74,7 +74,7 @@ public sealed partial class StockCountViewModel : FormTab
     [ObservableProperty] private string _newNotes = "";
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasCount), nameof(CountText), nameof(IsBlind))]
+    [NotifyPropertyChangedFor(nameof(HasCount), nameof(CountText), nameof(IsBlind), nameof(CanCount))]
     private StockCountInfo? _current;
 
     [ObservableProperty] private string _searchText = "";
@@ -88,10 +88,14 @@ public sealed partial class StockCountViewModel : FormTab
 
     public bool HasCount => Current is not null;
 
+    /// <summary>Scanning only while the session is still being counted.</summary>
+    public bool CanCount => Current?.Status == "COUNTING";
+
     public bool IsBlind => Current?.Blind ?? true;
 
     public string CountText => Current is { } c
-        ? $"{c.Number} · Lokasi {c.LocationCode} · {(c.Scope == StockCountRules.Full ? "PENUH" : "SEBAGIAN")} · {c.Status}"
+        ? $"{c.Number} · Lokasi {c.LocationCode} · {(c.Scope == StockCountRules.Full ? "PENUH" : "SEBAGIAN")} · {StockCountStatus.Text(c.Status, c.Decision)}"
+          + (c.DecisionNotes is { Length: > 0 } n ? $" · Catatan pusat: {n}" : "")
           + (c.Blind ? " · blind count" : "")
         : "Pilih sesi opname atau buat sesi baru [F2]";
 
@@ -123,7 +127,8 @@ public sealed partial class StockCountViewModel : FormTab
     private async Task RefreshSessionsAsync()
     {
         Sessions.Clear();
-        foreach (var s in await _api.GetStockCountsAsync("COUNTING"))
+        // Open sessions first, then the submitted ones with HQ's decision and note.
+        foreach (var s in (await _api.GetStockCountsAsync(null)).OrderBy(s => s.Status == "COUNTING" ? 0 : 1).ThenByDescending(s => s.StartedAt))
             Sessions.Add(s);
         SelectedSession = Sessions.FirstOrDefault();
     }

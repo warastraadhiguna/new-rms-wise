@@ -298,6 +298,9 @@ public class SyncEndToEndTests(DatabaseFixture db) : IAsyncLifetime
         Assert.Equal(10m, await DisplayStockAsync(product.ProductId));
         Assert.Equal(0, await ScalarAsync<int>("SELECT COUNT(*) FROM stock_adjustments WHERE stock_count_id = @count", new { count }));
         Assert.Equal("REJECTED", await ScalarAsync<string>("SELECT decision FROM stock_count_approvals WHERE stock_count_id = @count", new { count }));
+        var (_, list) = await _client.GetAsync("/api/v1/stock-counts", token);
+        var row = list.EnumerateArray().Single(s => s.GetProperty("id").GetGuid() == count);
+        Assert.Equal(("REJECTED", "Hitung ulang"), (row.Str("decision"), row.Str("decision_notes")));
         var (status, _) = await _client.PostAsync("/api/v1/stock-counts",
             new { Id = Guid.CreateVersion7(), LocationId = db.LocationA, Scope = "PARTIAL" }, token);
         Assert.Equal(HttpStatusCode.OK, status);

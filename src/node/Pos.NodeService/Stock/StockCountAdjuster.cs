@@ -69,8 +69,8 @@ public sealed class StockCountAdjuster(TransactionRunner runner, NodeIdentity no
                 "SELECT COUNT(*) FROM stock_adjustments WHERE stock_count_id = @countId", new { countId }, tx, cancellationToken: ct)) > 0)
             return false;
         var reason = await c.ExecuteScalarAsync<Guid?>(new CommandDefinition(
-            "SELECT id FROM reasons WHERE type = 'ADJUSTMENT' AND name = @OpnameReasonName AND deleted_at IS NULL LIMIT 1",
-            new { OpnameReasonName }, tx, cancellationToken: ct));
+            "SELECT id FROM reasons WHERE type = 'ADJUSTMENT' AND code = @code AND deleted_at IS NULL LIMIT 1",
+            new { code = ReasonCodes.StockCount }, tx, cancellationToken: ct));
         if (reason is null)
         {
             logger.LogWarning("Stock count {Number} is approved but reason '{Reason}' (ADJUSTMENT) is missing; it waits for master data.",

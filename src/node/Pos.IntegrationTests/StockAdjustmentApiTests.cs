@@ -121,12 +121,12 @@ public class StockAdjustmentApiTests(DatabaseFixture db) : IAsyncLifetime
         Assert.Equal((HttpStatusCode.UnprocessableEntity, "notes_required"), (s1, b1.Str("code")));
         var (s2, b2) = await SaveAsync(user, Guid.CreateVersion7(), reason, "hilang", [new { milk.ProductUnitId, Qty = -1m, ExpiryDate = (DateOnly?)null }]);
         Assert.Equal((HttpStatusCode.UnprocessableEntity, "expiry_required"), (s2, b2.Str("code")));
-        var (s3, b3) = await SaveAsync(user, Guid.CreateVersion7(), await ReasonAsync(StockCountAdjuster.OpnameReasonName), "hilang",
+        var (s3, b3) = await SaveAsync(user, Guid.CreateVersion7(), await ScalarAsync<Guid>("SELECT id FROM reasons WHERE code = @code", new { code = ReasonCodes.StockCount }), "hilang",
             [new { milk.ProductUnitId, Qty = -1m, ExpiryDate = (DateOnly?)new DateOnly(2027, 1, 1) }]);
         Assert.Equal((HttpStatusCode.UnprocessableEntity, "unknown_reason"), (s3, b3.Str("code")));
 
         var (_, options) = await _client.GetAsync("/api/v1/stock-adjustments/options", user.Token);
-        Assert.DoesNotContain(options.GetProperty("reasons").EnumerateArray(), r => r.Str("name") == StockCountAdjuster.OpnameReasonName);
+        Assert.DoesNotContain(options.GetProperty("reasons").EnumerateArray(), r => r.Str("name") is "Selisih stok opname" or "Saldo awal");
         Assert.Equal(10m, options.Dec("approval_limit"));
     }
 

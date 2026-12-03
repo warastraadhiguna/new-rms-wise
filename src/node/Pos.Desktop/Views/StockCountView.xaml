@@ -65,16 +65,18 @@
                 <DataGridTextColumn Header="No Opname" Binding="{Binding Number}" Width="190" />
                 <DataGridTextColumn Header="Lokasi" Binding="{Binding LocationCode}" Width="100" />
                 <DataGridTextColumn Header="Cakupan" Binding="{Binding Scope}" Width="90" />
+                <DataGridTextColumn Header="Status" Binding="{Binding StatusText}" Width="110" />
                 <DataGridTextColumn Header="Baris" Binding="{Binding LineCount}" Width="60" />
                 <DataGridTextColumn Header="Dibuat Oleh" Binding="{Binding CreatedByName}" Width="140" />
                 <DataGridTextColumn Header="Keterangan" Binding="{Binding Notes}" Width="*" />
+                <DataGridTextColumn Header="Catatan Pusat" Binding="{Binding DecisionNotes}" Width="200" />
             </DataGrid.Columns>
         </DataGrid>
 
         <TextBlock x:Name="CountText" DockPanel.Dock="Top" Text="{Binding CountText}" FontWeight="SemiBold" Margin="0,2,0,6" />
 
         <!-- Cari / scan, x qty, Expired -->
-        <Grid DockPanel.Dock="Top" Margin="0,0,0,6" IsEnabled="{Binding HasCount}">
+        <Grid DockPanel.Dock="Top" Margin="0,0,0,6" IsEnabled="{Binding CanCount}">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="*" />

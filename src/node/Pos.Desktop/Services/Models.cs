@@ -339,7 +339,22 @@ public sealed record StockCountOptions(IReadOnlyList<StockCountOption> Locations
 
 public sealed record StockCountSummary(
     Guid Id, string Number, Guid LocationId, string LocationCode, string Scope, string Status, DateTime StartedAt, DateTime? SubmittedAt,
-    string CreatedByName, int LineCount, string? Notes, string TimeZone);
+    string CreatedByName, int LineCount, string? Notes, string TimeZone, string? Decision = null, string? DecisionNotes = null)
+{
+    /// <summary>Menghitung / Menunggu pusat / Disetujui / Ditolak.</summary>
+    public string StatusText => StockCountStatus.Text(Status, Decision);
+}
+
+public static class StockCountStatus
+{
+    public static string Text(string status, string? decision) => (status, decision) switch
+    {
+        ("COUNTING", _) => "Menghitung",
+        (_, "APPROVED") => "Disetujui",
+        (_, "REJECTED") => "Ditolak",
+        _ => "Menunggu pusat",
+    };
+}
 
 /// <param name="SystemQty">Null while counting blind.</param>
 public sealed record StockCountLine(
@@ -349,7 +364,7 @@ public sealed record StockCountLine(
 public sealed record StockCountInfo(
     Guid Id, string Number, Guid LocationId, string LocationCode, string Scope, IReadOnlyList<Guid> CategoryIds, string Status,
     DateTime StartedAt, DateTime? SubmittedAt, string? Notes, string CreatedByName, string TimeZone, bool Blind,
-    IReadOnlyList<StockCountLine> Lines);
+    IReadOnlyList<StockCountLine> Lines, string? Decision = null, string? DecisionNotes = null);
 
 /// <summary>A bucket (product + expiry) with system stock nobody counted.</summary>
 public sealed record UncountedProduct(Guid ProductId, string Sku, string Name, DateOnly? ExpiryDate, string BaseUnitCode, decimal? SystemQty)

@@ -22,7 +22,7 @@ import {
     TableRow,
 } from '@/components/ui/table';
 
-type Reason = { id: string; type: string; name: string };
+type Reason = { id: string; type: string; code: string | null; name: string };
 
 type Props = { items: Reason[]; types: Record<string, string> };
 
@@ -70,6 +70,7 @@ function ReasonDialog({
                     >
                         <NativeSelect
                             id="type"
+                            disabled={!!reason?.code}
                             value={form.data.type}
                             onChange={(e) =>
                                 form.setData('type', e.target.value)
@@ -170,7 +171,17 @@ export default function Reasons({ items, types }: Props) {
                         {shown.map((r) => (
                             <TableRow key={r.id}>
                                 <TableCell>{types[r.type] ?? r.type}</TableCell>
-                                <TableCell>{r.name}</TableCell>
+                                <TableCell>
+                                    {r.name}
+                                    {r.code && (
+                                        <span
+                                            className="ml-2 text-xs text-muted-foreground"
+                                            data-test="system-reason"
+                                        >
+                                            (sistem)
+                                        </span>
+                                    )}
+                                </TableCell>
                                 <TableCell className="text-right whitespace-nowrap">
                                     <Button
                                         variant="ghost"
@@ -182,14 +193,16 @@ export default function Reasons({ items, types }: Props) {
                                     >
                                         <Pencil className="size-4" />
                                     </Button>
-                                    <Button
-                                        variant="ghost"
-                                        size="icon"
-                                        title="Hapus"
-                                        onClick={() => setDeleting(r)}
-                                    >
-                                        <Trash2 className="size-4" />
-                                    </Button>
+                                    {!r.code && (
+                                        <Button
+                                            variant="ghost"
+                                            size="icon"
+                                            title="Hapus"
+                                            onClick={() => setDeleting(r)}
+                                        >
+                                            <Trash2 className="size-4" />
+                                        </Button>
+                                    )}
                                 </TableCell>
                             </TableRow>
                         ))}
