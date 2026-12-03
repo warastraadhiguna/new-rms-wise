@@ -69,3 +69,14 @@ it('refuses bad input with Indonesian messages', function (array $lines, string 
     [[line('1', '1', '100')], '101', '0', 'lebih besar dari subtotal'],
     [[line('1', '1', '100')], '0', '101', 'PPN maksimal 100%'],
 ]);
+
+it('puts the PPN share into base_unit_cost when the business is not PKP', function () {
+    $lines = [line('10', '1', '10000'), line('2', '5', '25000')];
+    $pkp = InvoiceCalculator::calculate($lines, '10000', '5000', '11', 0, taxInCost: false);
+    $notPkp = InvoiceCalculator::calculate($lines, '10000', '5000', '11', 0, taxInCost: true);
+
+    expect($notPkp['total'])->toBe($pkp['total'])                         // the invoice itself is the same
+        ->and($pkp['lines'][0]['base_unit_cost'])->toBe('9000.0000')
+        ->and($notPkp['lines'][0]['base_unit_cost'])->toBe('9990.0000')   // (100000 - 10000 + 9900) / 10
+        ->and($notPkp['lines'][1]['base_unit_cost'])->toBe('4995.0000');  // (50000 - 5000 + 4950) / 10
+});

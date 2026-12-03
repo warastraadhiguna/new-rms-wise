@@ -53,6 +53,10 @@ final class SettingCatalog
                 self::item('pricing.uniform', 'Harga seragam semua cabang', self::BOOLEAN, default: false, globalOnly: true,
                     help: 'Ya = harga per cabang disembunyikan di pusat dan diabaikan oleh toko.'),
             ]],
+            ['key' => 'purchase', 'label' => 'Pembelian & Pajak', 'items' => [
+                self::item('tax.pkp', 'Usaha berstatus PKP', self::BOOLEAN, default: false, globalOnly: true,
+                    help: 'Tidak = PPN faktur pembelian masuk ke HPP barang. Ya = PPN dicatat sebagai pajak masukan, tidak masuk HPP.'),
+            ]],
             ['key' => 'stock', 'label' => 'Stok', 'items' => [
                 self::item('stock.expiry_warning_days', 'Batas hari peringatan expired', self::INTEGER, min: 0, max: 365, default: 30,
                     help: 'Stok yang expired dalam sekian hari ditandai HAMPIR EXPIRED.'),

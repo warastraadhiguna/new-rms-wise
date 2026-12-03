@@ -50,6 +50,7 @@ final class PermissionCatalog
                 ['name' => 'purchase.order', 'label' => 'Membuat, mengirim, menutup, dan membatalkan PO'],
                 ['name' => 'purchase.invoice', 'label' => 'Membuat, memposting, dan membalik faktur pembelian'],
                 ['name' => 'payable.manage', 'label' => 'Mencatat pembayaran hutang ke supplier'],
+                ['name' => 'payable.void', 'label' => 'Membatalkan pembayaran hutang (dokumen balik)'],
             ]],
             ['group' => 'Sinkronisasi', 'items' => [
                 ['name' => 'sync.manage', 'label' => 'Melihat, mengirim ulang, dan menandai dokumen gagal sinkron'],

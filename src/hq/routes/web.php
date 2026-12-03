@@ -145,7 +145,7 @@ Route::middleware(['auth', 'hq'])->group(function () {
     });
 
     // Pembelian: PO, Faktur, Hutang. Reading needs purchase.view (or any purchasing permission); each change its own.
-    Route::prefix('pembelian')->middleware('permission:purchase.view,purchase.order,purchase.invoice,payable.manage')->group(function () {
+    Route::prefix('pembelian')->middleware('permission:purchase.view,purchase.order,purchase.invoice,payable.manage,payable.void')->group(function () {
         Route::inertia('/', 'purchasing/index')->name('pembelian');
         Route::get('po', [PurchaseOrderController::class, 'index'])->name('pembelian.po');
         Route::get('po/{id}', [PurchaseOrderController::class, 'show'])->whereUuid('id')->name('pembelian.po.show');
@@ -180,6 +180,8 @@ Route::middleware(['auth', 'hq'])->group(function () {
         Route::get('hutang', [PayableController::class, 'index'])->name('pembelian.hutang');
         Route::get('hutang/{supplier}', [PayableController::class, 'show'])->whereUuid('supplier');
         Route::post('hutang/{supplier}/bayar', [PayableController::class, 'pay'])->whereUuid('supplier')->middleware('permission:payable.manage');
+        Route::post('hutang/{supplier}/bayar/{payment}/void', [PayableController::class, 'void'])->whereUuid('supplier')->whereNumber('payment')
+            ->middleware('permission:payable.void');
     });
 
     // Menu pages; their content comes with later tasks.

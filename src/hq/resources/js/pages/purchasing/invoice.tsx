@@ -36,6 +36,7 @@ type Invoice = {
     discount_amount: string;
     deduction_amount: string;
     tax_pct: string;
+    tax_in_cost: number | boolean;
     tax_amount: string;
     total: string;
     paid: string;
@@ -56,6 +57,8 @@ type Line = {
     name: string;
     unit_code: string;
     receipt_number: string | null;
+    qty_kind: string;
+    notes: string | null;
     qty: string;
     base_qty: string;
     unit_price: string;
@@ -245,6 +248,14 @@ export default function PurchaseInvoiceShow({
                                 <TableCell>
                                     <span className="font-mono">{l.sku}</span>{' '}
                                     {l.name}
+                                    {l.qty_kind === 'DAMAGED' && (
+                                        <div
+                                            className="text-xs text-destructive"
+                                            data-test="damaged-line"
+                                        >
+                                            Barang rusak: {l.notes}
+                                        </div>
+                                    )}
                                 </TableCell>
                                 <TableCell className="font-mono text-xs">
                                     {l.receipt_number ?? '-'}
@@ -288,7 +299,10 @@ export default function PurchaseInvoiceShow({
                     <span className="text-right">
                         {formatNumber(inv.deduction_amount)}
                     </span>
-                    <span>PPN {formatNumber(inv.tax_pct)}%</span>
+                    <span>
+                        PPN {formatNumber(inv.tax_pct)}%
+                        {inv.tax_in_cost ? ' (masuk HPP)' : ''}
+                    </span>
                     <span className="text-right">
                         {formatNumber(inv.tax_amount)}
                     </span>

@@ -10,9 +10,10 @@ use Illuminate\Support\Facades\DB;
 use Inertia\Testing\AssertableInertia as Assert;
 
 /*
-| Tugas 15c: purchase invoices from received goods (partial, damaged, price adjusted, discounts, PPN, base_unit_cost),
-| posting and reversing, the price check after posting, payables with one payment over several invoices, and the
-| whole chain end to end: PO at HQ -> pulled by the node -> received (node's real payload) -> invoiced -> paid.
+| Tugas 15c (+ corrections): purchase invoices from received goods (good quantities by default, damaged only on purpose
+| with a note; partial; price adjusted; discounts; PPN in the cost unless PKP), posting and reversing, the price check
+| after posting, payables with one payment over several invoices and its void, and the whole chain end to end:
+| PO at HQ -> pulled by the node -> received (node's real payload) -> invoiced -> paid.
 */
 
 function purchaser(array $extra = []): object
@@ -39,10 +40,10 @@ function draftInvoice(array $data): int
     return (int) DB::table('purchase_invoices')->where('supplier_id', $data['supplier_id'])->max('id');
 }
 
-function invoiceLine(array $open, string $qty, ?string $price = null, string $discount = '0'): array
+function invoiceLine(array $open, string $qty, ?string $price = null, string $discount = '0', ?string $notes = null): array
 {
-    return ['goods_receipt_line_id' => $open['goods_receipt_line_id'], 'qty' => $qty, 'unit_price' => $price ?? $open['unit_price'],
-        'discount_amount' => $discount];
+    return ['goods_receipt_line_id' => $open['goods_receipt_line_id'], 'kind' => $open['kind'], 'qty' => $qty,
+        'unit_price' => $price ?? $open['unit_price'], 'discount_amount' => $discount, 'notes' => $notes];
 }
 
 function openLines(string $supplier): array
@@ -50,7 +51,16 @@ function openLines(string $supplier): array
     return app(PurchaseInvoices::class)->uninvoiced($supplier);
 }
 
+/** [good line 1, good line 2, damaged line 2] of the fixture receipt. */
+function fixtureOpen(string $supplier): array
+{
+    $open = collect(openLines($supplier));
+
+    return [...$open->where('kind', 'GOOD')->values()->all(), $open->firstWhere('kind', 'DAMAGED')];
+}
+
 it('runs the chain: PO at HQ, pulled by the node, received in part with damage, invoiced in two parts, paid', function () {
+    setGlobalSetting('tax.pkp', false);
     $user = purchaser();
     $this->actingAs(User::findOrFail($user->id));
     $node = syncNode();
@@ -65,57 +75,98 @@ it('runs the chain: PO at HQ, pulled by the node, received in part with damage, 
     push($node, [fixtureReceipt($refs)])->assertJsonPath('results.0.status', 'accepted');
     expect(poService()->receiveState($refs['purchase_order']))->toBe('PARTIAL');
 
-    // Faktur: the two receipt lines wait, priced from the PO.
+    // Faktur: good quantities ready to invoice, the damaged one offered separately; priced from the PO.
     $this->get('/pembelian/faktur/baru?supplier_id='.$refs['supplier'])
-        ->assertInertia(fn (Assert $p) => $p->component('purchasing/invoice-form')->has('open', 2)
-            ->where('open.0.unit_price', '1500.0000')->where('open.0.remaining_qty', '6.0000')->where('open.1.remaining_qty', '3.0000'));
-    [$first, $second] = openLines($refs['supplier']);
+        ->assertInertia(fn (Assert $p) => $p->component('purchasing/invoice-form')->has('open', 3)->where('pkp', false)
+            ->where('open.0.kind', 'GOOD')->where('open.0.unit_price', '1500.0000')->where('open.0.remaining_qty', '6.0000')
+            ->where('open.1.kind', 'GOOD')->where('open.1.remaining_qty', '2.0000')
+            ->where('open.2.kind', 'DAMAGED')->where('open.2.remaining_qty', '1.0000'));
+    [$first, $second] = fixtureOpen($refs['supplier']);
 
-    // Partial invoice: 4 of the 6 at an adjusted price, all 3 of line 2 (damaged included), discount 1000, PPN 11%.
+    // Partial invoice: 4 of the 6 at an adjusted price, the 2 good of line 2, discount 1000, PPN 11% (not PKP: in the cost).
     $id = draftInvoice(['supplier_id' => $refs['supplier'], 'supplier_invoice_no' => 'INV-'.uid(), 'discount_amount' => '1000', 'tax_pct' => '11',
-        'lines' => [invoiceLine($first, '4', '1600'), invoiceLine($second, '3')]]);
+        'lines' => [invoiceLine($first, '4', '1600'), invoiceLine($second, '2')]]);
     $invoice = DB::table('purchase_invoices')->where('id', $id)->first();
-    // 6400 + 4500 = 10900; - 1000 = 9900; PPN 1089; total 10989
+    // 6400 + 3000 = 9400; - 1000 = 8400; PPN 924; total 9324
     expect($invoice->status)->toBe('DRAFT')
         ->and($invoice->number)->toMatch('/^HQ-FB-\d{6}-\d{6}$/')
-        ->and($invoice->subtotal)->toBe('10900.0000')
-        ->and($invoice->tax_amount)->toBe('1089.0000')
-        ->and($invoice->total)->toBe('10989.0000')
+        ->and($invoice->subtotal)->toBe('9400.0000')
+        ->and($invoice->tax_amount)->toBe('924.0000')
+        ->and($invoice->total)->toBe('9324.0000')
+        ->and((int) $invoice->tax_in_cost)->toBe(1)
         ->and($invoice->purchase_order_id)->toBe($refs['purchase_order'])
         ->and($invoice->due_date)->toBe('2027-01-02');                  // 30 days (supplier term)
     $lines = DB::table('purchase_invoice_lines')->where('purchase_invoice_id', $id)->orderBy('line_no')->get();
-    // line 1: 6400 - 1000 x 6400/10900 = 5812.8440 / 4; line 2: 4500 - 412.8440 (rest) = 4087.1560 / 3
-    expect($lines[0]->allocated_discount)->toBe('587.1560')
-        ->and($lines[0]->base_unit_cost)->toBe('1453.2110')
-        ->and($lines[1]->allocated_discount)->toBe('412.8440')
-        ->and($lines[1]->base_unit_cost)->toBe('1362.3853');
+    // line 1: (6400 - 680.8511 + 629.1064) / 4; line 2: (3000 - 319.1489 + 294.8936) / 2
+    expect($lines[0]->allocated_discount)->toBe('680.8511')
+        ->and($lines[0]->tax_amount)->toBe('629.1064')
+        ->and($lines[0]->base_unit_cost)->toBe('1587.0638')
+        ->and($lines[1]->base_unit_cost)->toBe('1487.8724')
+        ->and($lines->pluck('qty_kind')->unique()->all())->toBe(['GOOD']);
 
     $this->post("/pembelian/faktur/{$id}/post")->assertSessionHasNoErrors();
     expect(DB::table('purchase_invoices')->where('id', $id)->value('status'))->toBe('POSTED');
 
-    // What is left: 2 of line 1. A second invoice takes it.
-    $left = openLines($refs['supplier']);
-    expect($left)->toHaveCount(1)->and($left[0]['remaining_qty'])->toBe('2.0000');
+    // What is left: 2 good of line 1 (invoiced now) and the damaged one (not invoiced: nobody ticked it).
+    $left = collect(openLines($refs['supplier']));
+    expect($left->pluck('kind')->all())->toBe(['GOOD', 'DAMAGED'])->and($left[0]['remaining_qty'])->toBe('2.0000');
     $second = draftInvoice(['supplier_id' => $refs['supplier'], 'lines' => [invoiceLine($left[0], '2')]]);
     $this->post("/pembelian/faktur/{$second}/post")->assertSessionHasNoErrors();
-    expect(openLines($refs['supplier']))->toBe([]);
+    expect(collect(openLines($refs['supplier']))->pluck('kind')->all())->toBe(['DAMAGED']);
 
     // Hutang: one payment over both invoices (the first in part).
-    $method = (string) DB::table('payment_methods')->where('code', 'CASH')->value('id') ?: cashMethod();
-    $this->post("/pembelian/hutang/{$refs['supplier']}/bayar", ['paid_date' => '2026-12-10', 'payment_method_id' => $method,
+    $this->post("/pembelian/hutang/{$refs['supplier']}/bayar", ['paid_date' => '2026-12-10', 'payment_method_id' => cashMethod(),
         'reference' => 'TRF-1', 'allocations' => [$id => '5000', $second => '3000']])->assertSessionHasNoErrors();
     $open = collect(app(Payables::class)->invoices($refs['supplier'], true))->keyBy('id');
-    expect($open[$id]['outstanding'])->toBe('5989.0000')
+    expect($open[$id]['outstanding'])->toBe('4324.0000')
         ->and($open->has($second))->toBeFalse();                       // 3000 paid in full
     $this->get("/pembelian/hutang/{$refs['supplier']}")->assertInertia(fn (Assert $p) => $p->component('purchasing/payable')
         ->has('invoices', 1)->has('history', 1)->where('history.0.amount', '8000.0000')->has('history.0.allocations', 2));
+});
+
+it('keeps PPN out of base_unit_cost for a PKP business and puts it in otherwise', function () {
+    $user = purchaser();
+    $this->actingAs(User::findOrFail($user->id));
+    $refs = receivedPo($user);
+    [$first, $second] = fixtureOpen($refs['supplier']);
+
+    setGlobalSetting('tax.pkp', true);
+    $pkp = draftInvoice(['supplier_id' => $refs['supplier'], 'tax_pct' => '10', 'lines' => [invoiceLine($first, '6', '1000')]]);
+    setGlobalSetting('tax.pkp', false);
+    $notPkp = draftInvoice(['supplier_id' => $refs['supplier'], 'tax_pct' => '10', 'lines' => [invoiceLine($second, '2', '1000')]]);
+
+    expect(DB::table('purchase_invoice_lines')->where('purchase_invoice_id', $pkp)->value('base_unit_cost'))->toBe('1000.0000')
+        ->and((int) DB::table('purchase_invoices')->where('id', $pkp)->value('tax_in_cost'))->toBe(0)
+        ->and(DB::table('purchase_invoice_lines')->where('purchase_invoice_id', $notPkp)->value('base_unit_cost'))->toBe('1100.0000')
+        ->and((int) DB::table('purchase_invoices')->where('id', $notPkp)->value('tax_in_cost'))->toBe(1)
+        ->and(DB::table('purchase_invoices')->where('id', $pkp)->value('total'))->toBe('6600.0000');   // the invoice is the same either way
+});
+
+it('invoices damaged goods only when ticked on purpose, with a note', function () {
+    $user = purchaser();
+    $this->actingAs(User::findOrFail($user->id));
+    $refs = receivedPo($user);
+    [, , $damaged] = fixtureOpen($refs['supplier']);
+
+    $this->post('/pembelian/faktur', ['supplier_id' => $refs['supplier'], 'invoice_date' => '2026-12-03', 'discount_amount' => '0',
+        'deduction_amount' => '0', 'tax_pct' => '0', 'lines' => [invoiceLine($damaged, '1')]])
+        ->assertSessionHasErrors(['lines.0.notes' => 'Barang rusak ikut difakturkan: keterangan wajib diisi.']);
+    $this->post('/pembelian/faktur', ['supplier_id' => $refs['supplier'], 'invoice_date' => '2026-12-03', 'discount_amount' => '0',
+        'deduction_amount' => '0', 'tax_pct' => '0', 'lines' => [invoiceLine($damaged, '2', notes: 'Supplier tetap menagih')]])
+        ->assertSessionHasErrors(['lines.0.qty']);                       // only 1 damaged
+
+    $id = draftInvoice(['supplier_id' => $refs['supplier'], 'lines' => [invoiceLine($damaged, '1', notes: 'Supplier tetap menagih, klaim terpisah')]]);
+    $line = DB::table('purchase_invoice_lines')->where('purchase_invoice_id', $id)->first();
+    expect($line->qty_kind)->toBe('DAMAGED')->and($line->notes)->toBe('Supplier tetap menagih, klaim terpisah')
+        ->and(collect(openLines($refs['supplier']))->pluck('kind')->all())->toBe(['GOOD', 'GOOD']);
+    $this->get("/pembelian/faktur/{$id}")->assertInertia(fn (Assert $p) => $p->where('lines.0.qty_kind', 'DAMAGED'));
 });
 
 it('refuses more than is uninvoiced, lines of another supplier, and lines a draft already holds', function () {
     $user = purchaser();
     $this->actingAs(User::findOrFail($user->id));
     $refs = receivedPo($user);
-    [$first] = openLines($refs['supplier']);
+    [$first] = fixtureOpen($refs['supplier']);
 
     $this->post('/pembelian/faktur', ['supplier_id' => $refs['supplier'], 'invoice_date' => '2026-12-03', 'discount_amount' => '0',
         'deduction_amount' => '0', 'tax_pct' => '0', 'lines' => [invoiceLine($first, '7')]])
@@ -125,20 +176,20 @@ it('refuses more than is uninvoiced, lines of another supplier, and lines a draf
         ->assertSessionHasErrors(['lines.0.qty']);
 
     $draft = draftInvoice(['supplier_id' => $refs['supplier'], 'lines' => [invoiceLine($first, '6')]]);
-    expect(collect(openLines($refs['supplier']))->pluck('goods_receipt_line_id'))->not->toContain($first['goods_receipt_line_id']);
+    expect(collect(openLines($refs['supplier']))->pluck('key'))->not->toContain($first['key']);
 
     // Cancelling the draft frees the line again.
     $this->post("/pembelian/faktur/{$draft}/cancel")->assertSessionHasNoErrors();
-    expect(collect(openLines($refs['supplier']))->pluck('goods_receipt_line_id'))->toContain($first['goods_receipt_line_id']);
+    expect(collect(openLines($refs['supplier']))->pluck('key'))->toContain($first['key']);
 });
 
 it('locks a posted invoice, reverses it only while unpaid, and the reversal frees the receipt lines', function () {
     $user = purchaser();
     $this->actingAs(User::findOrFail($user->id));
     $refs = receivedPo($user);
-    [$first, $second] = openLines($refs['supplier']);
+    [$first, $second] = fixtureOpen($refs['supplier']);
     $id = draftInvoice(['supplier_id' => $refs['supplier'], 'supplier_invoice_no' => 'X-'.uid(), 'tax_pct' => '11',
-        'lines' => [invoiceLine($first, '6'), invoiceLine($second, '3')]]);
+        'lines' => [invoiceLine($first, '6'), invoiceLine($second, '2')]]);
     $this->post("/pembelian/faktur/{$id}/post");
 
     $this->put("/pembelian/faktur/{$id}", ['supplier_id' => $refs['supplier'], 'invoice_date' => '2026-12-03', 'discount_amount' => '0',
@@ -151,13 +202,13 @@ it('locks a posted invoice, reverses it only while unpaid, and the reversal free
     $original = DB::table('purchase_invoices')->where('id', $id)->first();
     expect($reversal->status)->toBe('POSTED')
         ->and($reversal->total)->toBe('-'.$original->total)
-        ->and(DB::table('purchase_invoice_lines')->where('purchase_invoice_id', $reversal->id)->sum('base_qty'))->toEqual(-9)
-        ->and(openLines($refs['supplier']))->toHaveCount(2)                    // invoice them again
+        ->and(DB::table('purchase_invoice_lines')->where('purchase_invoice_id', $reversal->id)->sum('base_qty'))->toEqual(-8)
+        ->and(openLines($refs['supplier']))->toHaveCount(3)                    // invoice them again
         ->and(app(Payables::class)->invoices($refs['supplier'], true))->toBe([]);
     $this->post("/pembelian/faktur/{$id}/reverse", ['reason' => 'lagi'])->assertSessionHasErrors('status');
 
     // A paid invoice cannot be reversed.
-    [$a] = openLines($refs['supplier']);
+    [$a] = fixtureOpen($refs['supplier']);
     $paid = draftInvoice(['supplier_id' => $refs['supplier'], 'lines' => [invoiceLine($a, '1')]]);
     $this->post("/pembelian/faktur/{$paid}/post");
     $this->post("/pembelian/hutang/{$refs['supplier']}/bayar", ['paid_date' => '2026-12-10', 'payment_method_id' => cashMethod(),
@@ -166,11 +217,66 @@ it('locks a posted invoice, reverses it only while unpaid, and the reversal free
         ->assertSessionHasErrors(['status' => 'Faktur ini sudah ada pembayarannya; faktur balik belum bisa dibuat.']);
 });
 
+it('voids a payment with a reversing document and a reason, after which the invoice can be reversed', function () {
+    $user = purchaser(['payable.void']);
+    $this->actingAs(User::findOrFail($user->id));
+    $refs = receivedPo($user);
+    [$first, $second] = fixtureOpen($refs['supplier']);
+    $a = draftInvoice(['supplier_id' => $refs['supplier'], 'lines' => [invoiceLine($first, '6')]]);
+    $b = draftInvoice(['supplier_id' => $refs['supplier'], 'lines' => [invoiceLine($second, '2')]]);
+    $this->post("/pembelian/faktur/{$a}/post");
+    $this->post("/pembelian/faktur/{$b}/post");
+    $this->post("/pembelian/hutang/{$refs['supplier']}/bayar", ['paid_date' => '2026-12-10', 'payment_method_id' => cashMethod(),
+        'allocations' => [$a => '9000', $b => '1000']])->assertSessionHasNoErrors();
+    $payment = (int) DB::table('payable_payments')->where('supplier_id', $refs['supplier'])->value('id');
+
+    $this->post("/pembelian/hutang/{$refs['supplier']}/bayar/{$payment}/void", ['reason' => ''])
+        ->assertSessionHasErrors(['reason' => 'Alasan wajib diisi.']);
+    $this->post("/pembelian/hutang/{$refs['supplier']}/bayar/{$payment}/void", ['reason' => 'Transfer ditolak bank'])->assertSessionHasNoErrors();
+
+    $void = DB::table('payable_payments')->where('reverses_id', $payment)->first();
+    expect($void->amount)->toBe('-10000.0000')
+        ->and($void->number)->toMatch('/^HQ-BH-\d{6}-\d{6}$/')
+        ->and($void->notes)->toContain('Transfer ditolak bank')
+        ->and(DB::table('payable_payments')->where('id', $payment)->exists())->toBeTrue()          // nothing deleted
+        ->and(lastAudit('payable_payments', (string) $payment)->action)->toBe('VOID')
+        ->and(app(PurchaseInvoices::class)->paid($a))->toBe('0.0000');
+    $history = app(Payables::class)->history($refs['supplier']);
+    expect(collect($history)->firstWhere('id', $payment)['voided_by_number'])->toBe($void->number);
+
+    $this->post("/pembelian/hutang/{$refs['supplier']}/bayar/{$payment}/void", ['reason' => 'lagi'])
+        ->assertSessionHasErrors(['void' => 'Pembayaran ini sudah dibatalkan.']);
+    $this->post("/pembelian/hutang/{$refs['supplier']}/bayar/{$void->id}/void", ['reason' => 'balik balik'])->assertSessionHasErrors('void');
+
+    // Unpaid again: the invoice can be reversed.
+    $this->post("/pembelian/faktur/{$a}/reverse", ['reason' => 'Salah supplier'])->assertSessionHasNoErrors();
+
+    // Without payable.void: refused.
+    $this->actingAs(User::findOrFail(purchaser()->id))
+        ->post("/pembelian/hutang/{$refs['supplier']}/bayar/{$payment}/void", ['reason' => 'tanpa izin'])->assertForbidden();
+});
+
+it('takes the default PO price from the last posted invoice of the supplier, else from its last PO', function () {
+    $user = purchaser();
+    $this->actingAs(User::findOrFail($user->id));
+    $refs = receivedPo($user);                                            // its PO price is 1500
+    expect(poService()->lastPrice($refs['supplier'], $refs['product_unit']))->toBe('1500.0000');
+
+    [$first] = fixtureOpen($refs['supplier']);
+    $draft = draftInvoice(['supplier_id' => $refs['supplier'], 'lines' => [invoiceLine($first, '6', '1625')]]);
+    expect(poService()->lastPrice($refs['supplier'], $refs['product_unit']))->toBe('1500.0000');   // a draft does not count
+    $this->post("/pembelian/faktur/{$draft}/post");
+    expect(poService()->lastPrice($refs['supplier'], $refs['product_unit']))->toBe('1625.0000');
+
+    $sku = (string) DB::table('products')->where('id', $refs['product'])->value('sku');
+    $this->getJson('/pembelian/po/products?q='.$sku.'&supplier_id='.$refs['supplier'])->assertJsonPath('0.units.0.last_price', '1625.0000');
+});
+
 it('refuses a duplicate supplier invoice number and overpaying', function () {
     $user = purchaser();
     $this->actingAs(User::findOrFail($user->id));
     $refs = receivedPo($user);
-    [$first, $second] = openLines($refs['supplier']);
+    [$first, $second] = fixtureOpen($refs['supplier']);
     $no = 'INV-'.uid();
     $id = draftInvoice(['supplier_id' => $refs['supplier'], 'supplier_invoice_no' => $no, 'lines' => [invoiceLine($first, '1')]]);
     $this->post('/pembelian/faktur', ['supplier_id' => $refs['supplier'], 'supplier_invoice_no' => $no, 'invoice_date' => '2026-12-03',
@@ -187,7 +293,7 @@ it('shows payables per supplier with due states and the dashboard counts', funct
     $user = purchaser();
     $this->actingAs(User::findOrFail($user->id));
     $refs = receivedPo($user);
-    [$first, $second] = openLines($refs['supplier']);
+    [$first, $second] = fixtureOpen($refs['supplier']);
     $today = CarbonImmutable::now((string) config('pos.display_timezone'));
     $overdue = draftInvoice(['supplier_id' => $refs['supplier'], 'invoice_date' => $today->subDays(40)->format('Y-m-d'),
         'due_date' => $today->subDays(10)->format('Y-m-d'), 'lines' => [invoiceLine($first, '2')]]);
@@ -218,11 +324,11 @@ it('lists products whose cost changed with margin, and makes new selling prices 
     $this->actingAs(User::findOrFail($user->id));
     $refs = receivedPo($user);
     ProductCatalog::addPrice(app(MasterDataWriter::class), $refs['product_unit'], '2000', '1', ProductCatalog::today(), null);
-    [$first, $second] = openLines($refs['supplier']);
+    [$first, $second] = fixtureOpen($refs['supplier']);
 
     $one = draftInvoice(['supplier_id' => $refs['supplier'], 'lines' => [invoiceLine($first, '6', '1500')]]);
     $this->post("/pembelian/faktur/{$one}/post")->assertRedirect("/pembelian/faktur/{$one}/harga");   // first purchase: "baru"
-    $two = draftInvoice(['supplier_id' => $refs['supplier'], 'lines' => [invoiceLine($second, '3', '1800')]]);
+    $two = draftInvoice(['supplier_id' => $refs['supplier'], 'lines' => [invoiceLine($second, '2', '1800')]]);
     $this->post("/pembelian/faktur/{$two}/post")->assertRedirect("/pembelian/faktur/{$two}/harga");
 
     $this->get("/pembelian/faktur/{$two}/harga")->assertInertia(fn (Assert $p) => $p->component('purchasing/invoice-prices')

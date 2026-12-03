@@ -114,3 +114,13 @@ function sentPoWithRefs(object $user, object $node, ?string $damaged = null): ar
         'product' => $product[0], 'product_unit' => $product[1], 'purchase_order' => $po, 'purchase_order_line' => poLines($po)[0],
         'supplier' => $supplier, 'user' => $user->id];
 }
+
+/** Global setting (created or updated through the master data writer). */
+function setGlobalSetting(string $key, mixed $value): void
+{
+    $writer = app(MasterDataWriter::class);
+    $id = DB::table('settings')->whereNull('branch_id')->where('setting_key', $key)->value('id');
+    $id === null
+        ? $writer->create('settings', ['branch_id' => null, 'setting_key' => $key, 'setting_value' => json_encode($value)], WriteContext::system())
+        : $writer->update('settings', (string) $id, ['setting_value' => json_encode($value)], WriteContext::system());
+}

@@ -1,8 +1,17 @@
 import { Head, Link, router, useForm } from '@inertiajs/react';
 import type { FormEvent } from 'react';
+import { useState } from 'react';
 import { Field, formatNumber, PageHeader } from '@/components/master-data';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import {
+    Dialog,
+    DialogContent,
+    DialogDescription,
+    DialogFooter,
+    DialogHeader,
+    DialogTitle,
+} from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { NativeSelect } from '@/components/ui/native-select';
 import {
@@ -37,6 +46,8 @@ type Payment = {
     reference: string | null;
     notes: string | null;
     created_by_name: string | null;
+    reverses_number: string | null;
+    voided_by_number: string | null;
     allocations: {
         invoice_id: number;
         invoice_number: string;
@@ -58,6 +69,7 @@ type Props = {
     methods: { id: string; code: string; name: string }[];
     today: string;
     canPay: boolean;
+    canVoid: boolean;
 };
 
 const URL = '/pembelian/hutang';
@@ -78,7 +90,20 @@ export default function Payable({
     methods,
     today,
     canPay,
+    canVoid,
 }: Props) {
+    const [voiding, setVoiding] = useState<Payment | null>(null);
+    const voidForm = useForm({ reason: '' });
+    const voidErrors = voidForm.errors as Record<string, string>;
+    const submitVoid = (e: FormEvent) => {
+        e.preventDefault();
+        if (voiding) {
+            voidForm.post(`${URL}/${supplier.id}/bayar/${voiding.id}/void`, {
+                preserveScroll: true,
+                onSuccess: () => setVoiding(null),
+            });
+        }
+    };
     const form = useForm({
         paid_date: today,
         payment_method_id:
@@ -390,6 +415,7 @@ export default function Payable({
                                             Jumlah
                                         </TableHead>
                                         <TableHead>Oleh</TableHead>
+                                        <TableHead />
                                     </TableRow>
                                 </TableHeader>
                                 <TableBody>
@@ -420,6 +446,33 @@ export default function Payable({
                                             <TableCell>
                                                 {p.created_by_name ?? ''}
                                             </TableCell>
+                                            <TableCell>
+                                                {p.reverses_number ? (
+                                                    <span className="text-xs text-muted-foreground">
+                                                        Batal{' '}
+                                                        {p.reverses_number}
+                                                    </span>
+                                                ) : p.voided_by_number ? (
+                                                    <span className="text-xs text-destructive">
+                                                        Dibatalkan (
+                                                        {p.voided_by_number})
+                                                    </span>
+                                                ) : (
+                                                    canVoid && (
+                                                        <Button
+                                                            size="sm"
+                                                            variant="outline"
+                                                            onClick={() => {
+                                                                voidForm.reset();
+                                                                setVoiding(p);
+                                                            }}
+                                                            data-test="void-payment"
+                                                        >
+                                                            Batalkan
+                                                        </Button>
+                                                    )
+                                                )}
+                                            </TableCell>
                                         </TableRow>
                                     ))}
                                 </TableBody>
@@ -428,6 +481,54 @@ export default function Payable({
                     </CardContent>
                 </Card>
             </div>
+            <Dialog
+                open={voiding !== null}
+                onOpenChange={(o) => !o && setVoiding(null)}
+            >
+                <DialogContent>
+                    <form onSubmit={submitVoid} className="grid gap-3">
+                        <DialogHeader>
+                            <DialogTitle>
+                                Batalkan pembayaran {voiding?.number}
+                            </DialogTitle>
+                            <DialogDescription>
+                                Dibuat dokumen balik; hutang faktur yang dibayar
+                                terbuka lagi. Pembayaran tidak dihapus.
+                            </DialogDescription>
+                        </DialogHeader>
+                        <Field
+                            label="Alasan (wajib)"
+                            htmlFor="void-reason"
+                            error={voidErrors.reason ?? voidErrors.void}
+                        >
+                            <Input
+                                id="void-reason"
+                                value={voidForm.data.reason}
+                                onChange={(e) =>
+                                    voidForm.setData('reason', e.target.value)
+                                }
+                                maxLength={300}
+                            />
+                        </Field>
+                        <DialogFooter>
+                            <Button
+                                type="button"
+                                variant="outline"
+                                onClick={() => setVoiding(null)}
+                            >
+                                Kembali
+                            </Button>
+                            <Button
+                                type="submit"
+                                variant="destructive"
+                                disabled={voidForm.processing}
+                            >
+                                Batalkan Pembayaran
+                            </Button>
+                        </DialogFooter>
+                    </form>
+                </DialogContent>
+            </Dialog>
         </>
     );
 }

@@ -162,17 +162,22 @@ final class Payables
     }
 
     /**
-     * Riwayat angsuran: the supplier's payments with what each paid on which invoice, newest first.
+     * Riwayat angsuran: the supplier's payments with what each paid on which invoice, newest first. A void is listed as
+     * its own (negative) row; the voided payment says by which.
      *
      * @return list<array{id: int, number: string, paid_date: string, method: string, amount: string, reference: ?string,
-     *     notes: ?string, created_by_name: ?string, allocations: list<array{invoice_id: int, invoice_number: string, amount: string}>}>
+     *     notes: ?string, created_by_name: ?string, reverses_number: ?string, voided_by_number: ?string,
+     *     allocations: list<array{invoice_id: int, invoice_number: string, amount: string}>}>
      */
     public function history(string $supplierId): array
     {
         $payments = DB::table('payable_payments as pp')->join('payment_methods as m', 'm.id', '=', 'pp.payment_method_id')
             ->leftJoin('users as u', 'u.id', '=', 'pp.created_by')
+            ->leftJoin('payable_payments as src', 'src.id', '=', 'pp.reverses_id')
+            ->leftJoin('payable_payments as v', 'v.reverses_id', '=', 'pp.id')
             ->where('pp.supplier_id', $supplierId)->orderByDesc('pp.paid_date')->orderByDesc('pp.id')->limit(200)
-            ->get(['pp.id', 'pp.number', 'pp.paid_date', 'm.name as method', 'pp.amount', 'pp.reference', 'pp.notes', 'u.full_name']);
+            ->get(['pp.id', 'pp.number', 'pp.paid_date', 'm.name as method', 'pp.amount', 'pp.reference', 'pp.notes', 'u.full_name',
+                'src.number as reverses_number', 'v.number as voided_by_number']);
         $allocations = DB::table('payable_payment_allocations as a')->join('purchase_invoices as i', 'i.id', '=', 'a.purchase_invoice_id')
             ->whereIn('a.payable_payment_id', $payments->pluck('id'))->orderBy('i.number')
             ->get(['a.payable_payment_id', 'i.id', 'i.number', 'a.amount'])->groupBy('payable_payment_id');
@@ -181,10 +186,46 @@ final class Payables
             'id' => (int) $p->id, 'number' => (string) $p->number, 'paid_date' => (string) $p->paid_date, 'method' => (string) $p->method,
             'amount' => Decimal::toString((string) $p->amount), 'reference' => $p->reference === null ? null : (string) $p->reference,
             'notes' => $p->notes === null ? null : (string) $p->notes, 'created_by_name' => $p->full_name === null ? null : (string) $p->full_name,
+            'reverses_number' => $p->reverses_number === null ? null : (string) $p->reverses_number,
+            'voided_by_number' => $p->voided_by_number === null ? null : (string) $p->voided_by_number,
             'allocations' => array_values(($allocations[$p->id] ?? collect())->map(fn (stdClass $a) => [
                 'invoice_id' => (int) $a->id, 'invoice_number' => (string) $a->number, 'amount' => Decimal::toString((string) $a->amount),
             ])->all()),
         ])->all());
+    }
+
+    /**
+     * "Batalkan pembayaran" (payable.void): a reversing payment with the negated amount and allocations (number BH,
+     * reverses_id = the original, today), once per payment, never of a void. The invoices owe again what it paid, so a
+     * fully unpaid invoice can be reversed again. Audit action VOID.
+     */
+    public function void(string $supplierId, int $paymentId, string $userId, string $reason): int
+    {
+        return DB::transaction(function () use ($supplierId, $paymentId, $userId, $reason) {
+            $payment = DB::table('payable_payments')->where('id', $paymentId)->where('supplier_id', $supplierId)->lockForUpdate()->first();
+            abort_if($payment === null, 404);
+            if ($payment->reverses_id !== null) {
+                throw ValidationException::withMessages(['void' => 'Ini sudah dokumen pembatalan.']);
+            }
+            if (DB::table('payable_payments')->where('reverses_id', $paymentId)->exists()) {
+                throw ValidationException::withMessages(['void' => 'Pembayaran ini sudah dibatalkan.']);
+            }
+            $neg = fn (mixed $v) => Decimal::toString(Decimal::of((string) $v)->negated());
+            $id = (int) DB::table('payable_payments')->insertGetId([
+                'number' => DocumentNumbers::next(DocumentNumbers::PAYABLE_PAYMENT), 'supplier_id' => $supplierId, 'paid_date' => self::today(),
+                'payment_method_id' => $payment->payment_method_id, 'amount' => $neg($payment->amount), 'reference' => $payment->reference,
+                'notes' => 'Batal '.$payment->number.': '.trim($reason), 'reverses_id' => $paymentId, 'created_by' => $userId,
+                'created_at' => CarbonImmutable::now('UTC')->format('Y-m-d H:i:s.v'),
+            ]);
+            $allocations = DB::table('payable_payment_allocations')->where('payable_payment_id', $paymentId)->get();
+            DB::table('payable_payment_allocations')->insert($allocations->map(fn (stdClass $a) => [
+                'payable_payment_id' => $id, 'purchase_invoice_id' => $a->purchase_invoice_id, 'amount' => $neg($a->amount),
+            ])->all());
+            $this->writer->auditDocument('payable_payments', (string) $paymentId, 'VOID', (array) $payment,
+                (array) DB::table('payable_payments')->where('id', $id)->first() + ['reason' => trim($reason)]);
+
+            return $id;
+        });
     }
 
     /**

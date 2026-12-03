@@ -42,6 +42,7 @@ class PayableController extends Controller
                 ->whereIn('code', ['CASH', 'TRANSFER', 'DEBIT', 'QRIS'])->orderBy('name')->get(['id', 'code', 'name']),
             'today' => Payables::today(),
             'canPay' => Gate::allows('payable.manage'),
+            'canVoid' => Gate::allows('payable.void'),
         ]);
     }
 
@@ -69,5 +70,14 @@ class PayableController extends Controller
         ], $allocations, (string) $request->user()?->getAuthIdentifier());
 
         return $this->saved('Pembayaran hutang disimpan.');
+    }
+
+    /** "Batalkan" a payment (payable.void): a reversing document, reason required. */
+    public function void(Request $request, string $supplier, int $payment, Payables $payables): RedirectResponse
+    {
+        $data = $request->validate(['reason' => ['required', 'string', 'min:3', 'max:300']], ['reason.required' => 'Alasan wajib diisi.']);
+        $payables->void($supplier, $payment, (string) $request->user()?->getAuthIdentifier(), (string) $data['reason']);
+
+        return $this->saved('Pembayaran dibatalkan; hutang fakturnya terbuka lagi.');
     }
 }

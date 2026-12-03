@@ -207,11 +207,23 @@ final class PurchaseOrders
     }
 
     /**
-     * The supplier's last purchase price for this product unit: the newest line of a non-cancelled PO of that supplier
-     * (the price the supplier was last ordered at), or null.
+     * The supplier's last purchase price for this product unit: the unit price of its newest POSTED invoice line (not a
+     * reversal, not reversed); without one, the newest line of a non-cancelled PO of that supplier; else null.
      */
     public function lastPrice(string $supplierId, string $productUnitId, ?string $exceptOrderId = null): ?string
     {
+        // The price actually invoiced wins: the newest POSTED invoice of the supplier (not a reversal, not reversed).
+        $invoiced = DB::table('purchase_invoice_lines as l')
+            ->join('purchase_invoices as i', 'i.id', '=', 'l.purchase_invoice_id')
+            ->where('i.supplier_id', $supplierId)->where('l.product_unit_id', $productUnitId)
+            ->where('i.status', PurchaseInvoices::POSTED)->whereNull('i.reverses_id')
+            ->whereNotExists(fn ($q) => $q->from('purchase_invoices as r')->whereColumn('r.reverses_id', 'i.id'))
+            ->orderByDesc('i.posted_at')->orderByDesc('i.id')->orderByDesc('l.line_no')
+            ->value('l.unit_price');
+        if ($invoiced !== null) {
+            return Decimal::toString((string) $invoiced);
+        }
+
         $price = DB::table('purchase_order_lines as l')
             ->join('purchase_orders as o', 'o.id', '=', 'l.purchase_order_id')
             ->where('o.supplier_id', $supplierId)->where('l.product_unit_id', $productUnitId)

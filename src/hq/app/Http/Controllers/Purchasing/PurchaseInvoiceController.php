@@ -124,7 +124,7 @@ class PurchaseInvoiceController extends Controller
                 ->leftJoin('goods_receipt_lines as gl', 'gl.id', '=', 'l.goods_receipt_line_id')
                 ->leftJoin('goods_receipts as r', 'r.id', '=', 'gl.goods_receipt_id')
                 ->where('l.purchase_invoice_id', $id)->orderBy('l.line_no')
-                ->get(['l.line_no', 'p.sku', 'p.name', 'u.code as unit_code', 'r.number as receipt_number', 'l.qty', 'l.base_qty', 'l.unit_price',
+                ->get(['l.line_no', 'p.sku', 'p.name', 'u.code as unit_code', 'r.number as receipt_number', 'l.qty_kind', 'l.notes', 'l.qty', 'l.base_qty', 'l.unit_price',
                     'l.discount_amount', 'l.line_total', 'l.allocated_discount', 'l.tax_amount', 'l.base_unit_cost'])
                 ->map(fn (stdClass $l) => (array) $l)->all(),
             'statuses' => PurchaseInvoices::STATUS_LABELS,
@@ -204,7 +204,7 @@ class PurchaseInvoiceController extends Controller
             $invoice = (array) DB::table('purchase_invoices')->where('id', $id)->first(['id', 'number', 'supplier_id', 'supplier_invoice_no',
                 'invoice_date', 'due_date', 'discount_amount', 'deduction_amount', 'tax_pct', 'notes']);
             $lines = DB::table('purchase_invoice_lines')->where('purchase_invoice_id', $id)->orderBy('line_no')
-                ->get(['goods_receipt_line_id', 'qty', 'unit_price', 'discount_amount'])->map(fn (stdClass $l) => (array) $l)->all();
+                ->get(['goods_receipt_line_id', 'qty_kind as kind', 'qty', 'unit_price', 'discount_amount', 'notes'])->map(fn (stdClass $l) => (array) $l)->all();
         }
 
         return Inertia::render('purchasing/invoice-form', [
@@ -213,11 +213,12 @@ class PurchaseInvoiceController extends Controller
             'supplierId' => $supplier,
             'open' => $open,
             'today' => CarbonImmutable::now((string) config('pos.display_timezone'))->format('Y-m-d'),
+            'pkp' => PurchaseInvoices::isPkp(),
             'suppliers' => $this->suppliers(),
         ]);
     }
 
-    /** @return array{0: array{supplier_id: string, supplier_invoice_no: ?string, invoice_date: string, due_date: ?string, discount_amount: string, deduction_amount: string, tax_pct: string, notes: ?string}, 1: list<array{goods_receipt_line_id: string, qty: string, unit_price: string, discount_amount: string}>} */
+    /** @return array{0: array{supplier_id: string, supplier_invoice_no: ?string, invoice_date: string, due_date: ?string, discount_amount: string, deduction_amount: string, tax_pct: string, notes: ?string}, 1: list<array{goods_receipt_line_id: string, kind: string, qty: string, unit_price: string, discount_amount: string, notes: ?string}>} */
     private function validated(Request $request): array
     {
         $data = $request->validate([
@@ -231,6 +232,8 @@ class PurchaseInvoiceController extends Controller
             'notes' => ['nullable', 'string', 'max:2000'],
             'lines' => ['required', 'array', 'min:1', 'max:500'],
             'lines.*.goods_receipt_line_id' => ['required', 'string', 'size:36'],
+            'lines.*.kind' => ['nullable', Rule::in([PurchaseInvoices::GOOD, PurchaseInvoices::DAMAGED_KIND])],
+            'lines.*.notes' => ['nullable', 'string', 'max:300'],
             'lines.*.qty' => ['required', 'string', self::DECIMAL, 'not_regex:/^0+(\.0+)?$/'],
             'lines.*.unit_price' => ['required', 'string', self::DECIMAL],
             'lines.*.discount_amount' => ['required', 'string', self::DECIMAL],
@@ -250,7 +253,8 @@ class PurchaseInvoiceController extends Controller
                 'tax_pct' => (string) $data['tax_pct'], 'notes' => $text($data['notes'] ?? null),
             ],
             array_values(array_map(fn (array $l) => [
-                'goods_receipt_line_id' => (string) $l['goods_receipt_line_id'], 'qty' => (string) $l['qty'],
+                'goods_receipt_line_id' => (string) $l['goods_receipt_line_id'], 'kind' => (string) ($l['kind'] ?? PurchaseInvoices::GOOD),
+                'notes' => isset($l['notes']) && trim((string) $l['notes']) !== '' ? trim((string) $l['notes']) : null, 'qty' => (string) $l['qty'],
                 'unit_price' => (string) $l['unit_price'], 'discount_amount' => (string) $l['discount_amount'],
             ], $data['lines'])),
         ];

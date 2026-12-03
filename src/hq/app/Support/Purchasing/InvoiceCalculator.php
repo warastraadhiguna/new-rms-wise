@@ -11,8 +11,9 @@ use InvalidArgumentException;
  * Purchase invoice arithmetic (no database): per line qty x price - line discount; the header discount (diskon) and
  * deduction (potongan) are shared over the lines by line total; PPN = tax_pct of what is left, rounded to the currency,
  * shared the same way. Shares are rounded to 4 decimals and the last line takes the remainder, so the lines always add
- * up to the header. base_unit_cost = (line total - its share of discount and deduction) / base qty: the net cost per base
- * unit without PPN (input tax), which the average cost will use.
+ * up to the header. base_unit_cost = (line total - its share of discount and deduction [+ its PPN share when $taxInCost,
+ * i.e. a business that is not PKP: setting tax.pkp false]) / base qty: the net cost per base
+ * unit the average cost will use (a PKP business claims PPN back as input tax, so it is not cost).
  */
 final class InvoiceCalculator
 {
@@ -24,7 +25,7 @@ final class InvoiceCalculator
      *
      * @throws InvalidArgumentException with an Indonesian message
      */
-    public static function calculate(array $lines, string $discount, string $deduction, string $taxPct, int $currencyDecimals): array
+    public static function calculate(array $lines, string $discount, string $deduction, string $taxPct, int $currencyDecimals, bool $taxInCost = false): array
     {
         if ($lines === []) {
             throw new InvalidArgumentException('Faktur harus berisi minimal satu baris.');
@@ -64,7 +65,7 @@ final class InvoiceCalculator
         $result = [];
         foreach ($lines as $i => $line) {
             $baseQty = Decimal::of($line['qty'])->multipliedBy(Decimal::of($line['conversion']));
-            $net = $totals[$i]->minus($cutShares[$i]);
+            $net = $totals[$i]->minus($cutShares[$i])->plus($taxInCost ? $taxShares[$i] : BigDecimal::zero());
             $result[] = [
                 'qty' => Decimal::toString($line['qty']),
                 'base_qty' => Decimal::toString($baseQty),

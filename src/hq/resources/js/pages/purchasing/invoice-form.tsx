@@ -15,6 +15,8 @@ import {
 } from '@/components/ui/table';
 
 type OpenLine = {
+    key: string;
+    kind: 'GOOD' | 'DAMAGED';
     goods_receipt_line_id: string;
     receipt_number: string;
     received_at: string;
@@ -31,6 +33,8 @@ type OpenLine = {
 
 type Line = {
     goods_receipt_line_id: string;
+    kind: 'GOOD' | 'DAMAGED';
+    notes: string | null;
     qty: string;
     unit_price: string;
     discount_amount: string;
@@ -55,6 +59,7 @@ type Props = {
     supplierId: string;
     open: OpenLine[];
     today: string;
+    pkp: boolean;
     suppliers: {
         id: string;
         code: string;
@@ -85,10 +90,13 @@ export default function PurchaseInvoiceForm({
     supplierId,
     open,
     today,
+    pkp,
     suppliers,
 }: Props) {
     const supplier = suppliers.find((s) => s.id === supplierId);
-    const chosen = new Map(lines.map((l) => [l.goods_receipt_line_id, l]));
+    const chosen = new Map(
+        lines.map((l) => [`${l.goods_receipt_line_id}:${l.kind}`, l]),
+    );
     const form = useForm({
         supplier_id: supplierId,
         supplier_invoice_no: invoice?.supplier_invoice_no ?? '',
@@ -104,10 +112,13 @@ export default function PurchaseInvoiceForm({
         tax_pct: plain(invoice?.tax_pct) || '0',
         notes: invoice?.notes ?? '',
         rows: open.map((o) => {
-            const line = chosen.get(o.goods_receipt_line_id);
+            const line = chosen.get(o.key);
             return {
                 goods_receipt_line_id: o.goods_receipt_line_id,
-                selected: line !== undefined,
+                kind: o.kind,
+                notes: line?.notes ?? '',
+                // A new invoice takes the good quantities; damaged ones only when ticked on purpose.
+                selected: invoice ? line !== undefined : o.kind === 'GOOD',
                 qty: line ? plain(line.qty) : plain(o.remaining_qty),
                 unit_price: line ? plain(line.unit_price) : plain(o.unit_price),
                 discount_amount: line ? plain(line.discount_amount) : '0',
@@ -145,6 +156,8 @@ export default function PurchaseInvoiceForm({
                 .filter((r) => r.selected)
                 .map((r) => ({
                     goods_receipt_line_id: r.goods_receipt_line_id,
+                    kind: r.kind,
+                    notes: r.notes,
                     qty: r.qty.replace(',', '.'),
                     unit_price: r.unit_price.replace(',', '.'),
                     discount_amount: r.discount_amount.replace(',', '.'),
@@ -180,7 +193,7 @@ export default function PurchaseInvoiceForm({
                             ? `Ubah Faktur ${invoice.number}`
                             : 'Faktur Baru'
                     }
-                    description="Disimpan sebagai draft; posting dari halaman faktur. Setelah posted tidak bisa diubah."
+                    description={`Disimpan sebagai draft; posting dari halaman faktur. Setelah posted tidak bisa diubah. ${pkp ? 'PKP: PPN tidak masuk HPP.' : 'Bukan PKP: PPN masuk HPP.'}`}
                     actions={
                         <Button
                             type="submit"
@@ -360,7 +373,7 @@ export default function PurchaseInvoiceForm({
                                     const r = form.data.rows[i];
                                     return (
                                         <TableRow
-                                            key={o.goods_receipt_line_id}
+                                            key={o.key}
                                             data-test="open-line"
                                         >
                                             <TableCell>
@@ -392,6 +405,30 @@ export default function PurchaseInvoiceForm({
                                                     {o.sku}
                                                 </span>{' '}
                                                 {o.name}
+                                                {o.kind === 'DAMAGED' && (
+                                                    <div className="grid gap-1">
+                                                        <span className="text-xs font-semibold text-destructive">
+                                                            Qty RUSAK —
+                                                            difakturkan hanya
+                                                            bila dicentang
+                                                        </span>
+                                                        {r.selected && (
+                                                            <Input
+                                                                value={r.notes}
+                                                                onChange={(e) =>
+                                                                    setRow(i, {
+                                                                        notes: e
+                                                                            .target
+                                                                            .value,
+                                                                    })
+                                                                }
+                                                                placeholder="Keterangan (wajib)"
+                                                                maxLength={300}
+                                                                aria-label="Keterangan rusak"
+                                                            />
+                                                        )}
+                                                    </div>
+                                                )}
                                             </TableCell>
                                             <TableCell>{o.unit_code}</TableCell>
                                             <TableCell className="text-right">
