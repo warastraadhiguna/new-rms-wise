@@ -234,6 +234,7 @@ public sealed class DevSeeder(TransactionRunner runner, TimeProvider clock, ILog
                  {
                      ("SALE_VOID", "Salah input"), ("SALE_VOID", "Pembeli batal"), ("SALE_VOID", "Salah harga"),
                      ("RETURN", "Barang rusak"), ("RETURN", "Salah barang"), ("RETURN", "Kedaluwarsa"), ("RETURN", "Tidak cocok"),
+                     ("ADJUSTMENT", StockCountAdjuster.OpnameReasonName),
                  })
         {
             changes += await Exec(

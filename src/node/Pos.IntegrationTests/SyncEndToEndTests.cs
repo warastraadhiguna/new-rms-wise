@@ -233,6 +233,76 @@ public class SyncEndToEndTests(DatabaseFixture db) : IAsyncLifetime
         Assert.Equal((HttpStatusCode.Conflict, "po_not_open"), (refused, body.Str("code")));
     }
 
+    private async Task<(Guid Count, string Token)> CountAndSubmitAsync(Guid productUnit, decimal counted, Func<Task>? between = null)
+    {
+        var name = "so" + Guid.NewGuid().ToString("N")[..12];
+        var user = await db.CreateUserAsync(name, "secret-1", roles: [("[\"stock.count\"]", (Guid?)db.NodeId)]);
+        var token = db.TokenFor(user, name, [Pos.Shared.Auth.Permissions.StockCount]);
+        var count = Guid.CreateVersion7();
+        Assert.Equal(HttpStatusCode.OK, (await _client.PostAsync("/api/v1/stock-counts",
+            new { Id = count, LocationId = db.LocationA, Scope = "PARTIAL" }, token)).Status);
+        Assert.Equal(HttpStatusCode.OK, (await _client.PostAsync($"/api/v1/stock-counts/{count}/lines",
+            new { ProductUnitId = productUnit, Qty = counted, Mode = "NEW" }, token)).Status);
+        if (between is not null)
+            await between();
+        Assert.Equal(HttpStatusCode.OK, (await _client.PostAsync($"/api/v1/stock-counts/{count}/submit", new { }, token)).Status);
+        return (count, token);
+    }
+
+    private void AddApproval(Guid count, string decision) =>
+        _hq.AddChange("stock_count_approvals", new JsonObject
+        {
+            ["id"] = Guid.CreateVersion7().ToString(), ["stock_count_id"] = count.ToString(), ["decision"] = decision,
+            ["notes"] = decision == "REJECTED" ? "Hitung ulang" : null, ["decided_by"] = db.Seed.AdminId.ToString(),
+            ["decided_at"] = "2026-12-04 03:00:00.000",
+        });
+
+    private Task<decimal> DisplayStockAsync(Guid product) =>
+        ScalarAsync<decimal>("SELECT COALESCE(SUM(base_qty), 0) FROM stock_balances WHERE location_id = @LocationA AND product_id = @product",
+            new { db.LocationA, product });
+
+    [DatabaseFact]
+    public async Task An_approved_count_adjusts_by_counted_minus_system_so_sales_after_counting_stay_sold()
+    {
+        var product = await db.CreateSellableProductAsync(1000m, stock: [(null, 10m)]);
+        var (device, _) = await OpenShiftAsync();
+
+        // Counted 8 while the system had 10; then 1 is sold before the count is submitted.
+        var (count, _) = await CountAndSubmitAsync(product.ProductUnitId, 8m, () => SellAsync(device, product.ProductUnitId, 1000m));
+        Assert.Equal(9m, await DisplayStockAsync(product.ProductId));
+        await Agent.RunOnceAsync(CancellationToken.None);
+        Assert.NotNull(_hq.Row(count.ToString(), "stock_count_lines"));        // the count reached HQ
+
+        AddApproval(count, "APPROVED");
+        await Agent.RunOnceAsync(CancellationToken.None);
+        await Agent.RunOnceAsync(CancellationToken.None);                       // a second cycle changes nothing
+
+        Assert.Equal(7m, await DisplayStockAsync(product.ProductId));           // 8 counted − 1 sold after counting
+        var adjustment = await ScalarAsync<Guid>("SELECT id FROM stock_adjustments WHERE stock_count_id = @count", new { count });
+        Assert.Equal(1, await ScalarAsync<int>("SELECT COUNT(*) FROM stock_adjustments WHERE stock_count_id = @count", new { count }));
+        Assert.Equal(-2m, await ScalarAsync<decimal>("SELECT base_qty FROM stock_adjustment_lines WHERE stock_adjustment_id = @adjustment", new { adjustment }));
+        Assert.Equal("Selisih stok opname", await ScalarAsync<string>(
+            "SELECT r.name FROM stock_adjustments a JOIN reasons r ON r.id = a.reason_id WHERE a.id = @adjustment", new { adjustment }));
+        Assert.NotNull(_hq.Row(adjustment.ToString(), "stock_ledger"));          // pushed to HQ
+    }
+
+    [DatabaseFact]
+    public async Task A_rejected_count_changes_no_stock_and_a_new_count_can_start()
+    {
+        var product = await db.CreateSellableProductAsync(1000m, stock: [(null, 10m)]);
+        var (count, token) = await CountAndSubmitAsync(product.ProductUnitId, 4m);
+        await Agent.RunOnceAsync(CancellationToken.None);
+        AddApproval(count, "REJECTED");
+        await Agent.RunOnceAsync(CancellationToken.None);
+
+        Assert.Equal(10m, await DisplayStockAsync(product.ProductId));
+        Assert.Equal(0, await ScalarAsync<int>("SELECT COUNT(*) FROM stock_adjustments WHERE stock_count_id = @count", new { count }));
+        Assert.Equal("REJECTED", await ScalarAsync<string>("SELECT decision FROM stock_count_approvals WHERE stock_count_id = @count", new { count }));
+        var (status, _) = await _client.PostAsync("/api/v1/stock-counts",
+            new { Id = Guid.CreateVersion7(), LocationId = db.LocationA, Scope = "PARTIAL" }, token);
+        Assert.Equal(HttpStatusCode.OK, status);
+    }
+
     [DatabaseFact]
     public async Task Pull_pages_are_applied_until_hq_has_nothing_newer()
     {

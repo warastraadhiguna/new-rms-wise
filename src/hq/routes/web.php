@@ -20,6 +20,7 @@ use App\Http\Controllers\Settings\RoleController;
 use App\Http\Controllers\Settings\SettingController;
 use App\Http\Controllers\Settings\UserController;
 use App\Http\Controllers\StockController;
+use App\Http\Controllers\StockCountController;
 use App\Http\Controllers\SyncRejectionController;
 use Illuminate\Support\Facades\Route;
 
@@ -128,6 +129,13 @@ Route::middleware(['auth', 'hq'])->group(function () {
             Route::put('expense-types/{id}', [ExpenseTypeController::class, 'update']);
             Route::delete('expense-types/{id}', [ExpenseTypeController::class, 'destroy']);
         });
+    });
+
+    // Stok Opname: counts the nodes submitted; approve or reject (stock.count.approve).
+    Route::prefix('stok/opname')->middleware('permission:stock.view,stock.count.approve')->group(function () {
+        Route::get('/', [StockCountController::class, 'index'])->name('stok.opname');
+        Route::get('{id}', [StockCountController::class, 'show'])->whereUuid('id');
+        Route::post('{id}/decide', [StockCountController::class, 'decide'])->whereUuid('id')->middleware('permission:stock.count.approve');
     });
 
     // Stok: stock per node from the pushed ledger copies, the Kartu Stok, and the integrity check.

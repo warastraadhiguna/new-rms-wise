@@ -130,6 +130,24 @@ public sealed class StockPostingService
             cancellationToken);
     }
 
+    /// <summary>
+    /// Signed quantities into exact buckets (no allocation), inside the caller's transaction: e.g. an approved stock count
+    /// adjusts each counted bucket by counted - system. Same locks, ledger and balance update as every posting.
+    /// </summary>
+    public static Task<IReadOnlyList<StockLedgerEntry>> PostExactWithinAsync(
+        MySqlConnection connection, MySqlTransaction transaction,
+        IReadOnlyList<(StockDocumentLine Line, DateOnly? ExpiryDate, decimal SignedBaseQty)> movements, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(movements);
+        return ExecuteWithinAsync(connection, transaction,
+            movements.Select(m => (m.Line.LocationId, m.Line.ProductId)),
+            _ => (IReadOnlyList<StockLedgerEntry>)movements.Where(m => m.SignedBaseQty != 0).Select(m => new StockLedgerEntry(
+                Guid.CreateVersion7(), m.Line.NodeId, m.Line.LocationId, m.Line.ProductId, m.ExpiryDate, m.SignedBaseQty,
+                m.Line.DocType, m.Line.DocId, m.Line.DocLineId, m.Line.OccurredAt)).ToList(),
+            entries => entries,
+            cancellationToken);
+    }
+
     private sealed record PostingContext(
         IReadOnlyDictionary<StockBalanceKey, decimal> Balances,
         IReadOnlyDictionary<Guid, bool> TrackExpiry,

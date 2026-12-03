@@ -69,6 +69,11 @@ export default function StockIndex({
                 <PageHeader
                     title="Stok"
                     description="Stok per toko/gudang dari data yang sudah masuk lewat sinkron (satuan terbesar + sisa satuan dasar, seperti di kasir)."
+                    actions={
+                        <Button variant="outline" asChild>
+                            <Link href="/stok/opname">Stok Opname</Link>
+                        </Button>
+                    }
                 />
                 <form
                     onSubmit={submit}

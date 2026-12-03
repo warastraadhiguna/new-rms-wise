@@ -23,7 +23,7 @@ public sealed class MasterDataApplier(DbConnectionFactory connections)
         "entities", "branches", "nodes", "locations", "roles", "users", "user_roles", "units", "categories", "brands",
         "products", "product_units", "product_barcodes", "prices", "promotions", "contacts", "sales_reps",
         "supplier_products", "payment_methods", "reasons", "expense_types", "settings",
-        "purchase_orders", "purchase_order_lines",
+        "purchase_orders", "purchase_order_lines", "stock_count_approvals",
     ];
 
     private readonly ConcurrentDictionary<string, HashSet<string>> _columns = new();

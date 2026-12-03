@@ -13,7 +13,7 @@ namespace Pos.NodeService.Sync;
 public sealed class SyncAgent(
     DbConnectionFactory connections, HqSyncClient client, MasterDataApplier applier, OutboxPusher pusher,
     NodeIdentity nodeIdentity, DatabaseMigrator migrator, SyncStatus status, SyncOptions options, TimeProvider clock,
-    ILogger<SyncAgent> logger)
+    ILogger<SyncAgent> logger, Pos.NodeService.Stock.StockCountAdjuster? adjuster = null)
 {
     public bool Configured => options.Enabled && options.HasHq;
 
@@ -34,6 +34,9 @@ public sealed class SyncAgent(
 
             var applied = await PullAllAsync(ct);
             status.Update(s => s with { LastPullAt = clock.GetUtcNow().UtcDateTime });
+            // Stock counts HQ approved: adjust now (their outbox rows go with the next push).
+            if (adjuster is not null)
+                await adjuster.ApplyApprovedAsync(ct);
 
             var (pending, failed) = await pusher.CountsAsync(ct);
             var master = await MasterVersionAsync(ct);

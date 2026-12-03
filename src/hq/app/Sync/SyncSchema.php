@@ -12,7 +12,7 @@ final class SyncSchema
         'entities', 'branches', 'nodes', 'locations', 'roles', 'users', 'user_roles', 'units', 'categories', 'brands',
         'products', 'product_units', 'product_barcodes', 'prices', 'promotions', 'contacts', 'sales_reps',
         'supplier_products', 'payment_methods', 'reasons', 'expense_types', 'settings',
-        'purchase_orders', 'purchase_order_lines',
+        'purchase_orders', 'purchase_order_lines', 'stock_count_approvals',
     ];
 
     /** Master tables with a branch_id: a node only gets the global rows and those of its own branch. */
