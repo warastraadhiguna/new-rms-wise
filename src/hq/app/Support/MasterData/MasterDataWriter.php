@@ -118,6 +118,31 @@ final class MasterDataWriter
         });
     }
 
+    /**
+     * A new global version for an HQ document that nodes pull (Part B: purchase orders), taken inside the caller's
+     * transaction: the master_version row stays locked until it commits, so the pull's safe boundary holds for
+     * documents too. Documents have no deleted_at and their own rules, so they do not go through create/update.
+     */
+    public function takeVersion(): int
+    {
+        if (DB::transactionLevel() === 0) {
+            throw new RuntimeException('takeVersion() must run inside the document transaction.');
+        }
+
+        return $this->nextVersion();
+    }
+
+    /**
+     * Audit record of an HQ document change (same table as master data).
+     *
+     * @param  array<string, mixed>|null  $old
+     * @param  array<string, mixed>  $new
+     */
+    public function auditDocument(string $table, string $id, string $action, ?array $old, array $new, ?WriteContext $context = null): void
+    {
+        $this->audit($table, $id, $action, $old, $new, $context);
+    }
+
     /** The global master data version (what the newest row carries). */
     public function currentVersion(): int
     {

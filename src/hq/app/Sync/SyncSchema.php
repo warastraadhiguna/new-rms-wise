@@ -7,15 +7,19 @@ use Illuminate\Support\Facades\DB;
 /** Columns of the synced tables as MySQL knows them, without generated columns (never sent, never written). */
 final class SyncSchema
 {
-    /** HQ-owned master data, in an order that is safe for foreign keys (docs/sync-contract.md). */
+    /** HQ-owned master data and HQ documents for nodes (Part B: purchase orders, sent ones only), in an order that is safe for foreign keys (docs/sync-contract.md). */
     public const MASTER_TABLES = [
         'entities', 'branches', 'nodes', 'locations', 'roles', 'users', 'user_roles', 'units', 'categories', 'brands',
         'products', 'product_units', 'product_barcodes', 'prices', 'promotions', 'contacts', 'sales_reps',
         'supplier_products', 'payment_methods', 'reasons', 'expense_types', 'settings',
+        'purchase_orders', 'purchase_order_lines',
     ];
 
     /** Master tables with a branch_id: a node only gets the global rows and those of its own branch. */
     public const BRANCH_FILTERED = ['prices', 'settings', 'promotions'];
+
+    /** Columns a node never receives: purchase prices stay at HQ (docs/decisions.md, Tahap 2 / 9a). */
+    public const HIDDEN_FROM_NODES = ['purchase_order_lines' => ['unit_price']];
 
     /** @var array<string, list<string>> */
     private array $columns = [];

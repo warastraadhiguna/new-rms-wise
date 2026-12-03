@@ -10,6 +10,7 @@ use App\Http\Controllers\MasterData\ProductController;
 use App\Http\Controllers\MasterData\ProductUnitController;
 use App\Http\Controllers\MasterData\SupplierController;
 use App\Http\Controllers\MasterData\UnitController;
+use App\Http\Controllers\Purchasing\PurchaseOrderController;
 use App\Http\Controllers\Settings\ExpenseTypeController;
 use App\Http\Controllers\Settings\PaymentMethodController;
 use App\Http\Controllers\Settings\ReasonController;
@@ -141,9 +142,27 @@ Route::middleware(['auth', 'hq'])->group(function () {
         Route::post('{id}/resolve', [SyncRejectionController::class, 'resolve'])->whereNumber('id');
     });
 
+    // Pembelian: PO (later Faktur and Hutang). Reading needs purchase.view (or purchase.order), changes purchase.order.
+    Route::prefix('pembelian')->middleware('permission:purchase.view,purchase.order')->group(function () {
+        Route::inertia('/', 'purchasing/index')->name('pembelian');
+        Route::get('po', [PurchaseOrderController::class, 'index'])->name('pembelian.po');
+        Route::get('po/{id}', [PurchaseOrderController::class, 'show'])->whereUuid('id')->name('pembelian.po.show');
+        Route::get('po/{id}/pdf', [PurchaseOrderController::class, 'pdf'])->whereUuid('id');
+
+        Route::middleware('permission:purchase.order')->group(function () {
+            Route::get('po/baru', [PurchaseOrderController::class, 'create'])->name('pembelian.po.create');
+            Route::get('po/products', [PurchaseOrderController::class, 'products']);
+            Route::post('po', [PurchaseOrderController::class, 'store']);
+            Route::get('po/{id}/edit', [PurchaseOrderController::class, 'edit'])->whereUuid('id');
+            Route::put('po/{id}', [PurchaseOrderController::class, 'update'])->whereUuid('id');
+            Route::post('po/{id}/send', [PurchaseOrderController::class, 'send'])->whereUuid('id');
+            Route::post('po/{id}/close', [PurchaseOrderController::class, 'close'])->whereUuid('id');
+            Route::post('po/{id}/cancel', [PurchaseOrderController::class, 'cancel'])->whereUuid('id');
+        });
+    });
+
     // Menu pages; their content comes with later tasks.
     foreach ([
-        'pembelian' => 'Pembelian',
         'laporan' => 'Laporan',
     ] as $path => $title) {
         Route::inertia($path, 'placeholder', ['title' => $title, 'href' => "/{$path}"])->name($path);

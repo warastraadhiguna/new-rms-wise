@@ -7,5 +7,6 @@ use Tests\TestCase;
 */
 require_once __DIR__.'/Support/helpers.php';
 require_once __DIR__.'/Support/sync.php';
+require_once __DIR__.'/Support/purchasing.php';
 
 pest()->extend(TestCase::class)->in('Feature');

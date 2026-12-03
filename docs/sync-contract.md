@@ -33,9 +33,13 @@ deleted rows included (`deleted_at` set = soft delete at the node too). `limit` 
 - Filtered per node: `prices`, `settings` and `promotions` only with `branch_id` NULL or the node's branch.
 - Tables (FK-safe apply order): entities, branches, nodes, locations, roles, users, user_roles, units, categories,
   brands, products, product_units, product_barcodes, prices, promotions, contacts, sales_reps, supplier_products,
-  payment_methods, reasons, expense_types, settings. A row arrives with its latest version only, so a later page may
+  payment_methods, reasons, expense_types, settings, purchase_orders, purchase_order_lines. A row arrives with its latest version only, so a later page may
   hold a parent of an earlier page: the node applies a page in one transaction with foreign key checks off (HQ never
   hard-deletes, every parent arrives).
+- HQ documents for one node (Part B): `purchase_orders` and `purchase_order_lines` come after `settings`, only for the
+  PO's `target_node_id` and only once sent (`sent_at` set; drafts never leave HQ). Sending gives the header and every
+  line a version of their own; closing or cancelling a sent PO gives the header a new one. `purchase_order_lines`
+  arrive without `unit_price` (purchase prices stay at HQ).
 
 ## POST /push
 

@@ -44,6 +44,10 @@ final class PermissionCatalog
                 ['name' => 'stock.transfer', 'label' => 'Mutasi stok antar lokasi'],
                 ['name' => 'stock.rebuild', 'label' => 'Memperbaiki saldo stok dari kartu stok'],
             ]],
+            ['group' => 'Pembelian', 'items' => [
+                ['name' => 'purchase.view', 'label' => 'Melihat PO, penerimaan, faktur, dan hutang'],
+                ['name' => 'purchase.order', 'label' => 'Membuat, mengirim, menutup, dan membatalkan PO'],
+            ]],
             ['group' => 'Sinkronisasi', 'items' => [
                 ['name' => 'sync.manage', 'label' => 'Melihat, mengirim ulang, dan menandai dokumen gagal sinkron'],
             ]],

@@ -28,12 +28,15 @@ final class MasterPull
         $candidates = [];
         if ($safe > $since) {
             foreach (SyncSchema::MASTER_TABLES as $table) {
-                $columns = $this->schema->columns($table);
+                $columns = array_values(array_diff($this->schema->columns($table), SyncSchema::HIDDEN_FROM_NODES[$table] ?? []));
+                $sentHere = fn () => DB::table('purchase_orders')->where('target_node_id', $node->id)->whereNotNull('sent_at')->select('id');
                 $rows = DB::table($table)
                     ->where('version', '>', $since)
                     ->where('version', '<=', $safe)
                     ->when(in_array($table, SyncSchema::BRANCH_FILTERED, true),
                         fn ($q) => $q->where(fn ($w) => $w->whereNull('branch_id')->orWhere('branch_id', $node->branchId)))
+                    ->when($table === 'purchase_orders', fn ($q) => $q->where('target_node_id', $node->id)->whereNotNull('sent_at'))
+                    ->when($table === 'purchase_order_lines', fn ($q) => $q->whereIn('purchase_order_id', $sentHere()))
                     ->orderBy('version')
                     ->limit($limit + 1)                 // one more: tells whether anything is left
                     ->get($columns);

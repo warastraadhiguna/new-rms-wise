@@ -152,6 +152,46 @@ public class SyncEndToEndTests(DatabaseFixture db) : IAsyncLifetime
         Assert.Equal(await Agent.MasterVersionAsync(default), _hq.Heartbeats.Last()["master_version"]!.GetValue<long>());
     }
 
+    /// <summary>A supplier and a SENT purchase order of this node as HQ pulls them: lines without unit_price.</summary>
+    private (Guid Order, Guid Line) AddHqPurchaseOrder(Guid product, Guid productUnit, string status = "SENT")
+    {
+        var supplier = Guid.CreateVersion7();
+        var order = Guid.CreateVersion7();
+        var line = Guid.CreateVersion7();
+        _hq.AddChange("contacts", new JsonObject
+        {
+            ["id"] = supplier.ToString(), ["code"] = "S" + Guid.NewGuid().ToString("N")[..10], ["name"] = "Supplier HQ",
+            ["is_supplier"] = 1, ["is_customer"] = 0, ["is_active"] = 1, ["deleted_at"] = null,
+        });
+        _hq.AddChange("purchase_orders", new JsonObject
+        {
+            ["id"] = order.ToString(), ["number"] = "HQ-PO-" + Guid.NewGuid().ToString("N")[..12], ["supplier_id"] = supplier.ToString(),
+            ["sales_rep_id"] = null, ["target_node_id"] = db.NodeId.ToString(), ["order_date"] = "2026-12-01", ["expected_date"] = null,
+            ["status"] = status, ["sent_at"] = "2026-12-01 02:00:00.000", ["sent_by"] = db.Seed.AdminId.ToString(), ["closed_at"] = null,
+            ["closed_by"] = null, ["close_reason"] = null, ["notes"] = null, ["created_by"] = db.Seed.AdminId.ToString(),
+            ["created_at"] = "2026-12-01 01:00:00.000", ["updated_at"] = "2026-12-01 02:00:00.000",
+        });
+        _hq.AddChange("purchase_order_lines", new JsonObject
+        {
+            ["id"] = line.ToString(), ["purchase_order_id"] = order.ToString(), ["line_no"] = 1, ["product_id"] = product.ToString(),
+            ["product_unit_id"] = productUnit.ToString(), ["qty"] = "10.0000", ["conversion"] = "1.0000",
+        });
+        return (order, line);
+    }
+
+    [DatabaseFact]
+    public async Task A_sent_purchase_order_reaches_its_node_without_the_purchase_price()
+    {
+        var item = AddHqProduct(4000m);
+        var po = AddHqPurchaseOrder(item.Product, item.ProductUnit);
+
+        await Agent.RunOnceAsync(CancellationToken.None);
+
+        Assert.Equal("SENT", await ScalarAsync<string>("SELECT status FROM purchase_orders WHERE id = @Order", new { po.Order }));
+        Assert.Equal(10m, await ScalarAsync<decimal>("SELECT qty FROM purchase_order_lines WHERE id = @Line", new { po.Line }));
+        Assert.Equal(0m, await ScalarAsync<decimal>("SELECT unit_price FROM purchase_order_lines WHERE id = @Line", new { po.Line }));
+    }
+
     [DatabaseFact]
     public async Task Pull_pages_are_applied_until_hq_has_nothing_newer()
     {
