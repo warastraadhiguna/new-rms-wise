@@ -76,6 +76,7 @@ Documents and their tables (`payload.tables`, in this order; each row must belon
 | CART_CANCELLATION | devices, cart_cancellations, cart_cancellation_lines |
 | LOCATION_TRANSFER | location_transfers, location_transfer_lines, stock_ledger |
 | STOCK_ADJUSTMENT | stock_adjustments, stock_adjustment_lines, stock_ledger |
+| STOCK_COUNT | stock_counts, stock_count_lines (submitted counts; no ledger) |
 | GOODS_RECEIPT | goods_receipts, goods_receipt_lines, stock_ledger (the PO must have been sent to this node and every line must be its line, else `foreign_po` for good) |
 
 Checks: the root row has `id = doc_id` and `node_id` = the token's node; lines point to the root (`sale_id`,

@@ -44,9 +44,9 @@ final class SystemSetup
             'payable.void']],
         'STORE_ADMIN' => ['Admin toko / supervisor', ['shift.open', 'shift.close', 'shift.share', 'sale.create', 'sale.discount.override',
             'sale.line.delete', 'discount.max:100', 'stock.view', 'stock.transfer', 'sale.history', 'sale.void', 'sale.return.late', 'sync.manage',
-            'goods.receive']],
+            'goods.receive', 'stock.count']],
         'CASHIER' => ['Kasir', ['shift.open', 'sale.create']],
-        'WAREHOUSE_STAFF' => ['Staf gudang', ['stock.view', 'stock.transfer', 'goods.receive']],
+        'WAREHOUSE_STAFF' => ['Staf gudang', ['stock.view', 'stock.transfer', 'goods.receive', 'stock.count']],
     ];
 
     public function __construct(private readonly MasterDataWriter $writer) {}

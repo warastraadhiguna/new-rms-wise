@@ -203,6 +203,25 @@ public static class ApiEndpoints
         receipts.MapGet("/{receiptId:guid}", (Guid receiptId, GoodsReceiptService service, CancellationToken ct) =>
             service.GetAsync(receiptId, ct));
 
+        // Stok Opname (stock.count): sessions, counting from several PCs, "anggap 0", submit, Lembar Hitung.
+        var counts = api.MapGroup("/stock-counts").RequireAuthorization(Permissions.StockCount);
+        counts.MapGet("/options", (StockCountService service, CancellationToken ct) => service.OptionsAsync(ct));
+        counts.MapGet("", (string? status, StockCountService service, CancellationToken ct) => service.ListAsync(status, ct));
+        counts.MapPost("", (CreateStockCountRequest request, StockCountService service, ClaimsPrincipal user, CancellationToken ct) =>
+                service.CreateAsync(request, user.UserId(), ct))
+            .AddEndpointFilter<NodeInitializedFilter>();
+        counts.MapGet("/{countId:guid}", (Guid countId, StockCountService service, CancellationToken ct) => service.GetAsync(countId, ct));
+        counts.MapPost("/{countId:guid}/lines", (Guid countId, CountLineRequest request, StockCountService service, ClaimsPrincipal user,
+            CancellationToken ct) => service.CountAsync(countId, request, user.UserId(), ct));
+        counts.MapGet("/{countId:guid}/uncounted", (Guid countId, StockCountService service, CancellationToken ct) =>
+            service.UncountedAsync(countId, ct));
+        counts.MapPost("/{countId:guid}/zero", (Guid countId, ZeroProductsRequest request, StockCountService service, ClaimsPrincipal user,
+            CancellationToken ct) => service.ZeroAsync(countId, request, user.UserId(), ct));
+        counts.MapPost("/{countId:guid}/submit", (Guid countId, StockCountService service, ClaimsPrincipal user, CancellationToken ct) =>
+                service.SubmitAsync(countId, user.UserId(), ct))
+            .AddEndpointFilter<NodeInitializedFilter>();
+        counts.MapGet("/{countId:guid}/sheet", (Guid countId, StockCountService service, CancellationToken ct) => service.SheetAsync(countId, ct));
+
         // Stock integrity (admin). The nightly check never repairs; a person reviews and then rebuilds.
         var stockAdmin = api.MapGroup("/admin/stock").RequireAuthorization(Permissions.StockRebuild);
         stockAdmin.MapPost("/integrity-check", (StockIntegrityService service, CancellationToken ct) => service.CheckAsync(ct));

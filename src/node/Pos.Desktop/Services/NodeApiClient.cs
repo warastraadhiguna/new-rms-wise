@@ -128,6 +128,34 @@ public sealed class NodeApiClient(HttpClient http, SessionState session, Desktop
             (locationId is { } location ? $"&location_id={location}" : ""),
             null, authenticated: true, withDevice: false, ct);
 
+    public Task<StockCountOptions> GetStockCountOptionsAsync(CancellationToken ct = default) =>
+        SendAsync<StockCountOptions>(HttpMethod.Get, "api/v1/stock-counts/options", null, authenticated: true, withDevice: false, ct);
+
+    public async Task<IReadOnlyList<StockCountSummary>> GetStockCountsAsync(string? status, CancellationToken ct = default) =>
+        await SendAsync<List<StockCountSummary>>(HttpMethod.Get, $"api/v1/stock-counts?status={Uri.EscapeDataString(status ?? "")}", null,
+            authenticated: true, withDevice: false, ct);
+
+    public Task<StockCountInfo> CreateStockCountAsync(CreateStockCountRequest request, CancellationToken ct = default) =>
+        SendAsync<StockCountInfo>(HttpMethod.Post, "api/v1/stock-counts", request, authenticated: true, withDevice: false, ct);
+
+    public Task<StockCountInfo> GetStockCountAsync(Guid countId, CancellationToken ct = default) =>
+        SendAsync<StockCountInfo>(HttpMethod.Get, $"api/v1/stock-counts/{countId}", null, authenticated: true, withDevice: false, ct);
+
+    public Task<StockCountLine> CountStockAsync(Guid countId, CountLineRequest request, CancellationToken ct = default) =>
+        SendAsync<StockCountLine>(HttpMethod.Post, $"api/v1/stock-counts/{countId}/lines", request, authenticated: true, withDevice: false, ct);
+
+    public async Task<IReadOnlyList<UncountedProduct>> GetUncountedAsync(Guid countId, CancellationToken ct = default) =>
+        await SendAsync<List<UncountedProduct>>(HttpMethod.Get, $"api/v1/stock-counts/{countId}/uncounted", null, authenticated: true, withDevice: false, ct);
+
+    public Task<StockCountInfo> ZeroUncountedAsync(Guid countId, IReadOnlyList<Guid> productIds, CancellationToken ct = default) =>
+        SendAsync<StockCountInfo>(HttpMethod.Post, $"api/v1/stock-counts/{countId}/zero", new { ProductIds = productIds }, authenticated: true, withDevice: false, ct);
+
+    public Task<StockCountInfo> SubmitStockCountAsync(Guid countId, CancellationToken ct = default) =>
+        SendAsync<StockCountInfo>(HttpMethod.Post, $"api/v1/stock-counts/{countId}/submit", new { }, authenticated: true, withDevice: false, ct);
+
+    public async Task<IReadOnlyList<CountSheetRow>> GetCountSheetAsync(Guid countId, CancellationToken ct = default) =>
+        await SendAsync<List<CountSheetRow>>(HttpMethod.Get, $"api/v1/stock-counts/{countId}/sheet", null, authenticated: true, withDevice: false, ct);
+
     public async Task<IReadOnlyList<OpenPurchaseOrder>> GetOpenPurchaseOrdersAsync(string? query, CancellationToken ct = default) =>
         await SendAsync<List<OpenPurchaseOrder>>(HttpMethod.Get, $"api/v1/purchase-orders/open?q={Uri.EscapeDataString(query ?? "")}",
             null, authenticated: true, withDevice: false, ct);

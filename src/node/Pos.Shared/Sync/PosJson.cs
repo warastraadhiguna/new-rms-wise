@@ -15,6 +15,7 @@ public static class SyncDocTypes
     public const string SaleVoid = "SALE_VOID";
     public const string SaleReturn = "SALE_RETURN";
     public const string GoodsReceipt = "GOODS_RECEIPT";
+    public const string StockCount = "STOCK_COUNT";
 }
 
 /// <summary>

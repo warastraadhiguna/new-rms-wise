@@ -307,6 +307,37 @@ public sealed record GoodsReceiptSummary(
     Guid Id, string Number, DateTime ReceivedAt, string? PurchaseOrderNumber, string? SupplierName, string? SupplierDocNo,
     string CreatedByName, int LineCount, decimal DamagedBaseQty, string TimeZone);
 
+// ---- Stok Opname (stock.count) ------------------------------------------------------------------------------
+
+public sealed record StockCountOption(Guid Id, string Code, string Name)
+{
+    public string Display => Code.Length == 0 ? Name : $"{Code} - {Name}";
+}
+
+public sealed record StockCountOptions(IReadOnlyList<StockCountOption> Locations, IReadOnlyList<StockCountOption> Categories, bool Blind);
+
+public sealed record StockCountSummary(
+    Guid Id, string Number, Guid LocationId, string LocationCode, string Scope, string Status, DateTime StartedAt, DateTime? SubmittedAt,
+    string CreatedByName, int LineCount, string? Notes, string TimeZone);
+
+/// <param name="SystemQty">Null while counting blind.</param>
+public sealed record StockCountLine(
+    Guid Id, Guid ProductId, string Sku, string Name, string BaseUnitCode, string? UnitCode, decimal? EnteredQty, DateOnly? ExpiryDate,
+    decimal CountedQty, decimal? SystemQty, bool IsZeroed, DateTime CountedAt, string CountedByName);
+
+public sealed record StockCountInfo(
+    Guid Id, string Number, Guid LocationId, string LocationCode, string Scope, IReadOnlyList<Guid> CategoryIds, string Status,
+    DateTime StartedAt, DateTime? SubmittedAt, string? Notes, string CreatedByName, string TimeZone, bool Blind,
+    IReadOnlyList<StockCountLine> Lines);
+
+public sealed record UncountedProduct(Guid ProductId, string Sku, string Name, string BaseUnitCode, decimal? SystemQty);
+
+public sealed record CountSheetRow(string Sku, string Name, string? Category, string BaseUnitCode, bool TrackExpiry);
+
+public sealed record CreateStockCountRequest(Guid Id, Guid LocationId, string Scope, IReadOnlyList<Guid>? CategoryIds, string? Notes);
+
+public sealed record CountLineRequest(Guid ProductUnitId, decimal Qty, DateOnly? ExpiryDate, Pos.Shared.Stock.CountMode Mode);
+
 public interface INodeApi
 {
     Task<LoginResult> LoginAsync(string username, string password, CancellationToken ct = default);
@@ -381,6 +412,26 @@ public interface INodeApi
     /// <summary>Kartu Stok: branch dates from..to inclusive, one page of ledger rows.</summary>
     Task<StockCard> GetStockCardAsync(Guid productId, Guid? locationId, DateOnly from, DateOnly to, int offset, int limit, CancellationToken ct = default);
 
+    /// <summary>Stok Opname: locations, categories and the blind-count setting.</summary>
+    Task<StockCountOptions> GetStockCountOptionsAsync(CancellationToken ct = default);
+
+    Task<IReadOnlyList<StockCountSummary>> GetStockCountsAsync(string? status, CancellationToken ct = default);
+
+    Task<StockCountInfo> CreateStockCountAsync(CreateStockCountRequest request, CancellationToken ct = default);
+
+    Task<StockCountInfo> GetStockCountAsync(Guid countId, CancellationToken ct = default);
+
+    /// <exception cref="NodeApiException">Code already_counted: ask Tambah/Ganti and send again with that mode.</exception>
+    Task<StockCountLine> CountStockAsync(Guid countId, CountLineRequest request, CancellationToken ct = default);
+
+    Task<IReadOnlyList<UncountedProduct>> GetUncountedAsync(Guid countId, CancellationToken ct = default);
+
+    Task<StockCountInfo> ZeroUncountedAsync(Guid countId, IReadOnlyList<Guid> productIds, CancellationToken ct = default);
+
+    Task<StockCountInfo> SubmitStockCountAsync(Guid countId, CancellationToken ct = default);
+
+    Task<IReadOnlyList<CountSheetRow>> GetCountSheetAsync(Guid countId, CancellationToken ct = default);
+
     /// <summary>Terima Barang: open POs of this node (search by PO number or supplier).</summary>
     Task<IReadOnlyList<OpenPurchaseOrder>> GetOpenPurchaseOrdersAsync(string? query, CancellationToken ct = default);
 
@@ -451,6 +502,9 @@ public interface IDialogService
 
     /// <summary>"Export to File": where to save; null when cancelled.</summary>
     string? AskSaveFile(string suggestedFileName);
+
+    /// <summary>Stok Opname: a product counted before. Tambah (add) or Ganti (replace); null = cancelled.</summary>
+    Pos.Shared.Stock.CountMode? AskAddOrReplace(string productName);
 
     /// <summary>A source document as monospace text (Kartu Stok double-click).</summary>
     /// <param name="actionText">An extra button (e.g. "Buat Mutasi Balik"); null = none.</param>

@@ -41,6 +41,9 @@ final class DocumentTypes
         'STOCK_ADJUSTMENT' => ['mutable' => false, 'tables' => [
             'stock_adjustments' => self::ROOT, 'stock_adjustment_lines' => 'parent:stock_adjustment_id', 'stock_ledger' => self::DOC,
         ]],
+        'STOCK_COUNT' => ['mutable' => false, 'tables' => [
+            'stock_counts' => self::ROOT, 'stock_count_lines' => 'parent:stock_count_id',
+        ]],
         'GOODS_RECEIPT' => ['mutable' => false, 'tables' => [
             'goods_receipts' => self::ROOT, 'goods_receipt_lines' => 'parent:goods_receipt_id', 'stock_ledger' => self::DOC,
         ]],

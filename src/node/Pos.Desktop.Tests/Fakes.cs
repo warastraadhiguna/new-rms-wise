@@ -390,6 +390,93 @@ public sealed class FakeNodeApi : INodeApi
     public List<Guid?> PreviewTargets { get; } = [];
     public List<CreateLocationTransferRequest> TransferRequests { get; } = [];
 
+    // ---- Stok Opname ------------------------------------------------------------------------------------
+
+    public StockCountOptions CountOptions { get; set; } = new([], [], Blind: true);
+    public Dictionary<Guid, StockCountInfo> StockCounts { get; } = [];
+    public List<CountLineRequest> CountRequests { get; } = [];
+    public List<UncountedProduct> Uncounted { get; } = [];
+    public List<CountSheetRow> CountSheet { get; } = [];
+
+    public Task<StockCountOptions> GetStockCountOptionsAsync(CancellationToken ct = default)
+    {
+        Calls.Add("count-options");
+        return Task.FromResult(CountOptions);
+    }
+
+    public Task<IReadOnlyList<StockCountSummary>> GetStockCountsAsync(string? status, CancellationToken ct = default)
+    {
+        Calls.Add($"counts:{status}");
+        return Task.FromResult<IReadOnlyList<StockCountSummary>>(StockCounts.Values.Where(c => status is null or "" || c.Status == status)
+            .Select(c => new StockCountSummary(c.Id, c.Number, c.LocationId, c.LocationCode, c.Scope, c.Status, c.StartedAt, c.SubmittedAt,
+                c.CreatedByName, c.Lines.Count, c.Notes, c.TimeZone)).ToList());
+    }
+
+    public Task<StockCountInfo> CreateStockCountAsync(CreateStockCountRequest request, CancellationToken ct = default)
+    {
+        Calls.Add($"create-count:{request.Scope}:{string.Join(",", request.CategoryIds ?? [])}");
+        var location = CountOptions.Locations.Single(l => l.Id == request.LocationId);
+        var info = new StockCountInfo(request.Id, $"TK01-SO-202612-{StockCounts.Count + 1:D6}", location.Id, location.Code, request.Scope,
+            request.CategoryIds ?? [], "COUNTING", DateTime.UtcNow, null, request.Notes, "Staf Gudang", "Asia/Jakarta", CountOptions.Blind, []);
+        StockCounts[info.Id] = info;
+        return Task.FromResult(info);
+    }
+
+    public Task<StockCountInfo> GetStockCountAsync(Guid countId, CancellationToken ct = default)
+    {
+        Calls.Add($"count:{countId}");
+        return Task.FromResult(StockCounts[countId]);
+    }
+
+    public Task<StockCountLine> CountStockAsync(Guid countId, CountLineRequest request, CancellationToken ct = default)
+    {
+        Calls.Add($"count-line:{request.Mode}:{request.Qty}");
+        CountRequests.Add(request);
+        var count = StockCounts[countId];
+        var unit = Catalog.Single(p => p.ProductUnitId == request.ProductUnitId);
+        var existing = count.Lines.FirstOrDefault(l => l.ProductId == unit.ProductId && l.ExpiryDate == request.ExpiryDate);
+        if (existing is not null && request.Mode == Pos.Shared.Stock.CountMode.New)
+            return Task.FromException<StockCountLine>(new NodeApiException("Barang ini sudah dihitung. Pilih Tambah atau Ganti.", "already_counted", 409));
+        var baseQty = request.Qty * unit.Conversion;
+        var line = new StockCountLine(existing?.Id ?? Guid.CreateVersion7(), unit.ProductId, unit.Sku, unit.Name, "PCS", unit.UnitCode, request.Qty,
+            request.ExpiryDate, request.Mode == Pos.Shared.Stock.CountMode.Add && existing is not null ? existing.CountedQty + baseQty : baseQty,
+            count.Blind ? null : 10m, false, DateTime.UtcNow, "Staf Gudang");
+        StockCounts[countId] = count with { Lines = [.. count.Lines.Where(l => l != existing), line] };
+        return Task.FromResult(line);
+    }
+
+    public Task<IReadOnlyList<UncountedProduct>> GetUncountedAsync(Guid countId, CancellationToken ct = default)
+    {
+        Calls.Add($"uncounted:{countId}");
+        return Task.FromResult<IReadOnlyList<UncountedProduct>>(Uncounted.ToList());
+    }
+
+    public Task<StockCountInfo> ZeroUncountedAsync(Guid countId, IReadOnlyList<Guid> productIds, CancellationToken ct = default)
+    {
+        Calls.Add($"zero:{string.Join(",", productIds)}");
+        var count = StockCounts[countId];
+        var zeroed = Uncounted.Where(u => productIds.Contains(u.ProductId)).Select(u => new StockCountLine(Guid.CreateVersion7(), u.ProductId, u.Sku,
+            u.Name, u.BaseUnitCode, null, null, null, 0m, null, true, DateTime.UtcNow, "Staf Gudang")).ToList();
+        Uncounted.RemoveAll(u => productIds.Contains(u.ProductId));
+        StockCounts[countId] = count with { Lines = [.. count.Lines, .. zeroed] };
+        return Task.FromResult(StockCounts[countId]);
+    }
+
+    public Task<StockCountInfo> SubmitStockCountAsync(Guid countId, CancellationToken ct = default)
+    {
+        Calls.Add($"submit-count:{countId}");
+        if (Uncounted.Count > 0)
+            return Task.FromException<StockCountInfo>(new NodeApiException("Ada barang belum dihitung.", "uncounted", 409));
+        StockCounts[countId] = StockCounts[countId] with { Status = "SUBMITTED", SubmittedAt = DateTime.UtcNow };
+        return Task.FromResult(StockCounts[countId]);
+    }
+
+    public Task<IReadOnlyList<CountSheetRow>> GetCountSheetAsync(Guid countId, CancellationToken ct = default)
+    {
+        Calls.Add($"sheet:{countId}");
+        return Task.FromResult<IReadOnlyList<CountSheetRow>>(CountSheet.ToList());
+    }
+
     // ---- Terima Barang ------------------------------------------------------------------------------
 
     public List<OpenPurchaseOrder> OpenOrders { get; } = [];
@@ -573,6 +660,8 @@ public sealed class FakeDialogs : IDialogService
     public string? SaveFilePath { get; set; }
 
     public string? AskSaveFile(string suggestedFileName) { Asked.Add($"save-file:{suggestedFileName}"); return SaveFilePath; }
+    public Pos.Shared.Stock.CountMode? AddOrReplaceAnswer { get; set; }
+    public Pos.Shared.Stock.CountMode? AskAddOrReplace(string productName) { Asked.Add($"add-or-replace:{productName}"); return AddOrReplaceAnswer; }
 
     public List<(string Title, string Message, IReadOnlyList<string> Lines)> Documents { get; } = [];
 

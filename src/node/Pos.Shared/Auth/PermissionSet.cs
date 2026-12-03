@@ -43,6 +43,9 @@ public static class Permissions
     /// <summary>Terima Barang against a PO from HQ (store admin, warehouse staff).</summary>
     public const string GoodsReceive = "goods.receive";
 
+    /// <summary>Stok Opname: count stock in sessions and submit them to HQ.</summary>
+    public const string StockCount = "stock.count";
+
     /// <summary>Actions a supervisor can approve with a PIN.</summary>
     public static IReadOnlyList<string> ApprovalActions { get; } = [SaleLineDelete, SaleDiscountOverride, SaleVoid, SaleReturnLate];
 }

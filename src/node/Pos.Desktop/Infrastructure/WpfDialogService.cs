@@ -58,6 +58,16 @@ public sealed class WpfDialogService(INodeApi api) : IDialogService
         return Show(new InputDialog(), vm) ? vm.Text.Trim() : null;
     }
 
+    public Pos.Shared.Stock.CountMode? AskAddOrReplace(string productName) =>
+        MessageBox.Show(Application.Current?.MainWindow!,
+                $"{productName} sudah dihitung.\n\nYa = Tambah (tambahkan ke hitungan)\nTidak = Ganti (hitung ulang)",
+                "Stok Opname", MessageBoxButton.YesNoCancel, MessageBoxImage.Question) switch
+            {
+                MessageBoxResult.Yes => Pos.Shared.Stock.CountMode.Add,
+                MessageBoxResult.No => Pos.Shared.Stock.CountMode.Replace,
+                _ => null,
+            };
+
     public bool Confirm(string message) =>
         MessageBox.Show(Application.Current?.MainWindow!, message, "Konfirmasi", MessageBoxButton.YesNo, MessageBoxImage.Question)
         == MessageBoxResult.Yes;

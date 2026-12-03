@@ -261,6 +261,7 @@ public sealed class DevSeeder(TransactionRunner runner, TimeProvider clock, ILog
                  {
                      ("STORE_ADMIN", "sale.history"), ("STORE_ADMIN", "sale.void"), ("STORE_ADMIN", "sale.return.late"),
                      ("STORE_ADMIN", "sync.manage"), ("STORE_ADMIN", "goods.receive"), ("WAREHOUSE_STAFF", "goods.receive"),
+                     ("STORE_ADMIN", "stock.count"), ("WAREHOUSE_STAFF", "stock.count"),
                  })
         {
             changes += await Exec(
@@ -278,7 +279,7 @@ public sealed class DevSeeder(TransactionRunner runner, TimeProvider clock, ILog
     private const string FullPermissions = """["*"]""";
 
     /// <summary>Warehouse staff: stock screens and location transfers, no selling (owner's decision for 9c).</summary>
-    private const string WarehouseStaffPermissions = """["stock.view","stock.transfer","goods.receive"]""";
+    private const string WarehouseStaffPermissions = """["stock.view","stock.transfer","goods.receive","stock.count"]""";
 
     /// <summary>
     /// Role WAREHOUSE_STAFF and the dev user gudang1 (at the first node) when missing. Safe to repeat.
@@ -314,7 +315,7 @@ public sealed class DevSeeder(TransactionRunner runner, TimeProvider clock, ILog
 
     /// <summary>Store admin / supervisor: everything a store needs, but not stock.rebuild (owner's decision).</summary>
     private const string StoreAdminPermissions =
-        """["shift.open","shift.close","shift.share","sale.create","sale.discount.override","sale.line.delete","discount.max:100","stock.view","stock.transfer","sale.history","sale.void","sale.return.late","sync.manage","goods.receive"]""";
+        """["shift.open","shift.close","shift.share","sale.create","sale.discount.override","sale.line.delete","discount.max:100","stock.view","stock.transfer","sale.history","sale.void","sale.return.late","sync.manage","goods.receive","stock.count"]""";
 
     /// <summary>Receipt texts, one setting per field like the RMS 2 company table and footerText1/footerText2.</summary>
     private static readonly (string Key, string Value)[] ReceiptSettings =

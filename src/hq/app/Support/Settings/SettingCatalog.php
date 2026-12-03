@@ -58,6 +58,8 @@ final class SettingCatalog
                     help: 'Tidak = PPN faktur pembelian masuk ke HPP barang. Ya = PPN dicatat sebagai pajak masukan, tidak masuk HPP.'),
             ]],
             ['key' => 'stock', 'label' => 'Stok', 'items' => [
+                self::item('stock.count_blind', 'Blind count saat stok opname', self::BOOLEAN, default: true,
+                    help: 'Petugas opname tidak melihat stok sistem saat menghitung.'),
                 self::item('stock.expiry_warning_days', 'Batas hari peringatan expired', self::INTEGER, min: 0, max: 365, default: 30,
                     help: 'Stok yang expired dalam sekian hari ditandai HAMPIR EXPIRED.'),
             ]],

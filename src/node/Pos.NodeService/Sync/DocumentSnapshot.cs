@@ -47,6 +47,7 @@ public static class DocumentSnapshot
             [new("stock_adjustments", TablePart.Root), new("stock_adjustment_lines", "stock_adjustment_id"), new("stock_ledger", TablePart.Doc)],
         [SyncDocTypes.GoodsReceipt] =
             [new("goods_receipts", TablePart.Root), new("goods_receipt_lines", "goods_receipt_id"), new("stock_ledger", TablePart.Doc)],
+        [SyncDocTypes.StockCount] = [new("stock_counts", TablePart.Root), new("stock_count_lines", "stock_count_id")],
     };
 
     private static readonly ConcurrentDictionary<string, HashSet<string>> Generated = new();

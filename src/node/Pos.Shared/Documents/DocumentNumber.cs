@@ -13,8 +13,9 @@ public static class DocumentTypes
     public const string LocationTransfer = "MT";
     public const string SaleReturn = "RT";
     public const string GoodsReceipt = "TB";
+    public const string StockCount = "SO";
 
-    public static IReadOnlyList<string> All { get; } = [Sale, CashierShift, StockAdjustment, CartCancellation, LocationTransfer, SaleReturn, GoodsReceipt];
+    public static IReadOnlyList<string> All { get; } = [Sale, CashierShift, StockAdjustment, CartCancellation, LocationTransfer, SaleReturn, GoodsReceipt, StockCount];
 }
 
 /// <summary>

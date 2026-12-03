@@ -38,6 +38,9 @@
         <DataTemplate DataType="{x:Type vm:LocationTransferListViewModel}">
             <views:LocationTransferListView />
         </DataTemplate>
+        <DataTemplate DataType="{x:Type vm:StockCountViewModel}">
+            <views:StockCountView />
+        </DataTemplate>
         <DataTemplate DataType="{x:Type vm:GoodsReceiptViewModel}">
             <views:GoodsReceiptView />
         </DataTemplate>
@@ -78,6 +81,8 @@
                 <MenuItem x:Name="LocationTransferMenuItem" Header="Form Mutasi Lokasi" Command="{Binding OpenLocationTransferCommand}"
                           Visibility="{Binding CanTransfer, Converter={StaticResource BoolToVisibility}}" />
                 <MenuItem x:Name="LocationTransferListMenuItem" Header="Daftar Mutasi Lokasi" Command="{Binding OpenLocationTransferListCommand}" />
+                <MenuItem x:Name="StockCountMenuItem" Header="Stok Opname" Command="{Binding OpenStockCountCommand}"
+                          Visibility="{Binding CanCountStock, Converter={StaticResource BoolToVisibility}}" />
                 <Separator Visibility="{Binding CanReceiveGoods, Converter={StaticResource BoolToVisibility}}" />
                 <MenuItem x:Name="GoodsReceiptMenuItem" Header="Terima Barang" Command="{Binding OpenGoodsReceiptCommand}"
                           Visibility="{Binding CanReceiveGoods, Converter={StaticResource BoolToVisibility}}" />

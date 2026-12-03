@@ -80,7 +80,8 @@ public partial class App : Application
             FailedSync: () => new FailedSyncViewModel(sp.GetRequiredService<INodeApi>(), sp.GetRequiredService<IDialogService>()),
             GoodsReceipt: () => new GoodsReceiptViewModel(sp.GetRequiredService<INodeApi>(), sp.GetRequiredService<IDialogService>(),
                 sp.GetRequiredService<ReceiptService>()),
-            GoodsReceiptList: () => new GoodsReceiptListViewModel(sp.GetRequiredService<INodeApi>(), sp.GetRequiredService<ReceiptService>())),
+            GoodsReceiptList: () => new GoodsReceiptListViewModel(sp.GetRequiredService<INodeApi>(), sp.GetRequiredService<ReceiptService>()),
+            StockCount: () => new StockCountViewModel(sp.GetRequiredService<INodeApi>(), sp.GetRequiredService<IDialogService>())),
             sp.GetRequiredService<IDialogService>(), sp.GetRequiredService<INavigator>(),
             new SyncStatusViewModel(sp.GetRequiredService<INodeApi>())));
         services.AddTransient<LoginWindow>();
