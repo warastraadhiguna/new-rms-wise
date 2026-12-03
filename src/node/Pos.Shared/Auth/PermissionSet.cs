@@ -40,6 +40,9 @@ public static class Permissions
     /// <summary>Admin: see outbox documents HQ refused and send them again (Dokumen Gagal Sinkron).</summary>
     public const string SyncManage = "sync.manage";
 
+    /// <summary>Terima Barang against a PO from HQ (store admin, warehouse staff).</summary>
+    public const string GoodsReceive = "goods.receive";
+
     /// <summary>Actions a supervisor can approve with a PIN.</summary>
     public static IReadOnlyList<string> ApprovalActions { get; } = [SaleLineDelete, SaleDiscountOverride, SaleVoid, SaleReturnLate];
 }

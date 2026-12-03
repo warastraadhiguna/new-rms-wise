@@ -18,7 +18,9 @@ public sealed record FormFactories(
     Func<SalesListViewModel>? SalesList = null,
     Func<ReturnFormViewModel>? ReturnForm = null,
     Func<ReturnListViewModel>? ReturnList = null,
-    Func<FailedSyncViewModel>? FailedSync = null);
+    Func<FailedSyncViewModel>? FailedSync = null,
+    Func<GoodsReceiptViewModel>? GoodsReceipt = null,
+    Func<GoodsReceiptListViewModel>? GoodsReceiptList = null);
 
 /// <summary>
 /// The main window: a menu per group as in RMS 2 (Penjualan, Stok, Laporan: Kartu Stok), shown by permission (sale.create,
@@ -58,6 +60,8 @@ public sealed partial class MainViewModel : ObservableObject
             OpenStockTotal();
         else if (CanTransfer)
             OpenLocationTransfer();
+        else if (CanReceiveGoods)
+            OpenGoodsReceipt();
     }
 
     /// <summary>Status bar: sync with HQ (null in tests that do not need it: the item is hidden).</summary>
@@ -91,7 +95,26 @@ public sealed partial class MainViewModel : ObservableObject
     public bool CanTransfer => _session.Has(Permissions.StockTransfer);
 
     /// <summary>Menu "Stok" (and Daftar Mutasi Lokasi): stock.view or stock.transfer.</summary>
-    public bool ShowStockMenu => CanViewStock || CanTransfer;
+    public bool ShowStockMenu => CanViewStock || CanTransfer || CanReceiveGoods;
+
+    /// <summary>Terima Barang and Daftar Terima Barang (goods.receive).</summary>
+    public bool CanReceiveGoods => _session.Has(Permissions.GoodsReceive) && _forms.GoodsReceipt is not null;
+
+    /// <summary>Menu Stok → Terima Barang (one tab).</summary>
+    [RelayCommand]
+    private void OpenGoodsReceipt()
+    {
+        if (CanReceiveGoods)
+            Show(Tabs.OfType<GoodsReceiptViewModel>().FirstOrDefault() ?? _forms.GoodsReceipt!());
+    }
+
+    /// <summary>Menu Stok → Daftar Terima Barang (one tab).</summary>
+    [RelayCommand]
+    private void OpenGoodsReceiptList()
+    {
+        if (CanReceiveGoods && _forms.GoodsReceiptList is not null)
+            Show(Tabs.OfType<GoodsReceiptListViewModel>().FirstOrDefault() ?? _forms.GoodsReceiptList());
+    }
 
     /// <summary>Menu Stok → Form Mutasi Lokasi (one tab).</summary>
     [RelayCommand]

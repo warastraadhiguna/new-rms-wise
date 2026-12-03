@@ -128,6 +128,25 @@ public sealed class NodeApiClient(HttpClient http, SessionState session, Desktop
             (locationId is { } location ? $"&location_id={location}" : ""),
             null, authenticated: true, withDevice: false, ct);
 
+    public async Task<IReadOnlyList<OpenPurchaseOrder>> GetOpenPurchaseOrdersAsync(string? query, CancellationToken ct = default) =>
+        await SendAsync<List<OpenPurchaseOrder>>(HttpMethod.Get, $"api/v1/purchase-orders/open?q={Uri.EscapeDataString(query ?? "")}",
+            null, authenticated: true, withDevice: false, ct);
+
+    public Task<PurchaseOrderForReceipt> GetPurchaseOrderForReceiptAsync(Guid orderId, CancellationToken ct = default) =>
+        SendAsync<PurchaseOrderForReceipt>(HttpMethod.Get, $"api/v1/purchase-orders/{orderId}", null, authenticated: true, withDevice: false, ct);
+
+    public Task<GoodsReceiptResult> CreateGoodsReceiptAsync(CreateGoodsReceiptRequest request, CancellationToken ct = default) =>
+        SendAsync<GoodsReceiptResult>(HttpMethod.Post, "api/v1/goods-receipts", request, authenticated: true, withDevice: false, ct);
+
+    public async Task<IReadOnlyList<GoodsReceiptSummary>> GetGoodsReceiptsAsync(DateOnly from, DateOnly to, string? query, CancellationToken ct = default) =>
+        await SendAsync<List<GoodsReceiptSummary>>(HttpMethod.Get,
+            string.Create(System.Globalization.CultureInfo.InvariantCulture,
+                $"api/v1/goods-receipts?from={from:yyyy-MM-dd}&to={to:yyyy-MM-dd}&q={Uri.EscapeDataString(query ?? "")}"),
+            null, authenticated: true, withDevice: false, ct);
+
+    public Task<GoodsReceiptInfo> GetGoodsReceiptAsync(Guid receiptId, CancellationToken ct = default) =>
+        SendAsync<GoodsReceiptInfo>(HttpMethod.Get, $"api/v1/goods-receipts/{receiptId}", null, authenticated: true, withDevice: false, ct);
+
     public Task<LocationTransfer> CreateLocationTransferAsync(CreateLocationTransferRequest request, CancellationToken ct = default) =>
         SendAsync<LocationTransfer>(HttpMethod.Post, "api/v1/stock/transfers", request, authenticated: true, withDevice: false, ct);
 

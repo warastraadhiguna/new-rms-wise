@@ -156,6 +156,40 @@ public sealed class ReceiptService(
         }
     }
 
+    /// <summary>"Bukti Terima Barang" to the receipt printer (no drawer pulse); on screen without a printer. Never throws.</summary>
+    public ReceiptPrintResult PrintGoodsReceipt(GoodsReceiptInfo receipt, bool reprint = false)
+    {
+        ArgumentNullException.ThrowIfNull(receipt);
+        var lines = GoodsReceiptFormatter.Format(ToGoodsReceiptSlip(receipt), settings.Width, reprint);
+        if (string.IsNullOrWhiteSpace(settings.PrinterName))
+        {
+            const string message = "Printer struk belum diatur (printer_name di settings.json). Bukti terima ditampilkan di layar.";
+            dialogs.ShowReceiptPreview(message, lines);
+            return new ReceiptPrintResult(false, receipt.Number, message);
+        }
+        try
+        {
+            printer.PrintRaw(settings.PrinterName, EscPos.Receipt(lines, openDrawer: false), $"Terima Barang {receipt.Number}");
+            return new ReceiptPrintResult(true, receipt.Number, null);
+        }
+        catch (PrinterException ex)
+        {
+            var message = $"Gagal mencetak ke printer \"{settings.PrinterName}\": {ex.Message} Bukti terima ditampilkan di layar; penerimaan tetap tersimpan.";
+            dialogs.ShowReceiptPreview(message, lines);
+            return new ReceiptPrintResult(false, receipt.Number, message);
+        }
+    }
+
+    public static GoodsReceiptSlipData ToGoodsReceiptSlip(GoodsReceiptInfo receipt)
+    {
+        ArgumentNullException.ThrowIfNull(receipt);
+        return new GoodsReceiptSlipData(
+            receipt.Receipt?.HeaderLines ?? [], receipt.Number, BranchTime.ToLocal(receipt.ReceivedAt, receipt.TimeZone),
+            receipt.PurchaseOrderNumber ?? "-", receipt.SupplierName ?? "-", receipt.SupplierDocNo, receipt.CreatedByName,
+            receipt.Lines.Select(l => new GoodsReceiptSlipItem(l.Sku, l.Name, l.Qty, l.DamagedQty, l.UnitCode, l.ExpiryDate, l.LocationCode)).ToList(),
+            receipt.Notes);
+    }
+
     public static ReturnReceiptData ToReturnReceiptData(SaleReturnInfo ret)
     {
         ArgumentNullException.ThrowIfNull(ret);

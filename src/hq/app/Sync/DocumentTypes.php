@@ -41,6 +41,9 @@ final class DocumentTypes
         'STOCK_ADJUSTMENT' => ['mutable' => false, 'tables' => [
             'stock_adjustments' => self::ROOT, 'stock_adjustment_lines' => 'parent:stock_adjustment_id', 'stock_ledger' => self::DOC,
         ]],
+        'GOODS_RECEIPT' => ['mutable' => false, 'tables' => [
+            'goods_receipts' => self::ROOT, 'goods_receipt_lines' => 'parent:goods_receipt_id', 'stock_ledger' => self::DOC,
+        ]],
     ];
 
     /** @return array{mutable: bool, tables: array<string, string>}|null */

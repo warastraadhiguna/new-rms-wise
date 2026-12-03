@@ -390,6 +390,68 @@ public sealed class FakeNodeApi : INodeApi
     public List<Guid?> PreviewTargets { get; } = [];
     public List<CreateLocationTransferRequest> TransferRequests { get; } = [];
 
+    // ---- Terima Barang ------------------------------------------------------------------------------
+
+    public List<OpenPurchaseOrder> OpenOrders { get; } = [];
+    public Dictionary<Guid, PurchaseOrderForReceipt> Orders { get; } = [];
+    public List<CreateGoodsReceiptRequest> GoodsReceiptRequests { get; } = [];
+    public List<GoodsReceiptSummary> GoodsReceiptList { get; } = [];
+    public Dictionary<Guid, GoodsReceiptInfo> GoodsReceipts { get; } = [];
+
+    /// <summary>Thrown by the next CreateGoodsReceiptAsync (then cleared), e.g. a network failure.</summary>
+    public Exception? NextGoodsReceiptFailure { get; set; }
+
+    public Task<IReadOnlyList<OpenPurchaseOrder>> GetOpenPurchaseOrdersAsync(string? query, CancellationToken ct = default)
+    {
+        Calls.Add($"open-orders:{query}");
+        var q = query ?? "";
+        return Task.FromResult<IReadOnlyList<OpenPurchaseOrder>>(OpenOrders.Where(o => q.Length == 0
+            || o.Number.Contains(q, StringComparison.OrdinalIgnoreCase) || o.SupplierName.Contains(q, StringComparison.OrdinalIgnoreCase)).ToList());
+    }
+
+    public Task<PurchaseOrderForReceipt> GetPurchaseOrderForReceiptAsync(Guid orderId, CancellationToken ct = default)
+    {
+        Calls.Add($"order:{orderId}");
+        return Task.FromResult(Orders[orderId]);
+    }
+
+    public Task<GoodsReceiptResult> CreateGoodsReceiptAsync(CreateGoodsReceiptRequest request, CancellationToken ct = default)
+    {
+        Calls.Add($"create-goods-receipt:{request.Id}");
+        GoodsReceiptRequests.Add(request);
+        if (NextGoodsReceiptFailure is { } failure)
+        {
+            NextGoodsReceiptFailure = null;
+            return Task.FromException<GoodsReceiptResult>(failure);
+        }
+        var order = Orders[request.PurchaseOrderId];
+        var lines = request.Lines.Select((l, i) =>
+        {
+            var pol = order.Lines.Single(x => x.Id == l.PurchaseOrderLineId);
+            var location = order.Locations.Single(x => x.Id == l.LocationId);
+            return new GoodsReceiptLine(i + 1, pol.Id, pol.ProductId, pol.Sku, pol.Name, pol.UnitCode, l.GoodQty, l.DamagedQty,
+                l.GoodQty * pol.Conversion, l.DamagedQty * pol.Conversion, l.ExpiryDate, location.Id, location.Code,
+                l.DamagedQty > 0 ? "DAMAGED" : null);
+        }).ToList();
+        var info = new GoodsReceiptInfo(request.Id, Guid.Empty, $"TK01-TB-202612-{GoodsReceiptRequests.Count:D6}", order.Id, order.Number,
+            order.SupplierName, request.SupplierDocNo, new DateTime(2026, 12, 3, 2, 0, 0, DateTimeKind.Utc), "Asia/Jakarta", request.Notes,
+            Guid.Empty, "Staf Gudang", lines, new ReceiptText("TOKO DEV", null, null, null, null, null));
+        GoodsReceipts[info.Id] = info;
+        return Task.FromResult(new GoodsReceiptResult(info, false, []));
+    }
+
+    public Task<IReadOnlyList<GoodsReceiptSummary>> GetGoodsReceiptsAsync(DateOnly from, DateOnly to, string? query, CancellationToken ct = default)
+    {
+        Calls.Add($"goods-receipts:{from:yyyy-MM-dd}:{to:yyyy-MM-dd}:{query}");
+        return Task.FromResult<IReadOnlyList<GoodsReceiptSummary>>(GoodsReceiptList.ToList());
+    }
+
+    public Task<GoodsReceiptInfo> GetGoodsReceiptAsync(Guid receiptId, CancellationToken ct = default)
+    {
+        Calls.Add($"goods-receipt:{receiptId}");
+        return Task.FromResult(GoodsReceipts[receiptId]);
+    }
+
     /// <summary>Thrown by the next CreateLocationTransferAsync (then cleared), e.g. a network failure.</summary>
     public Exception? NextTransferFailure { get; set; }
     public List<LocationTransferSummary> TransferList { get; } = [];

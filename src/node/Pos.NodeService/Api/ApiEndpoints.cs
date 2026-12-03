@@ -183,6 +183,26 @@ public static class ApiEndpoints
                 service.GetAsync(transferId, ct))
             .RequireAuthorization(Policies.StockTransferRead);
 
+        // Terima Barang (goods.receive): open POs of this node from HQ, receive against one; list and detail.
+        var orders = api.MapGroup("/purchase-orders").RequireAuthorization(Permissions.GoodsReceive);
+        orders.MapGet("/open", (string? q, GoodsReceiptService service, CancellationToken ct) => service.OpenOrdersAsync(q, ct));
+        orders.MapGet("/{orderId:guid}", (Guid orderId, GoodsReceiptService service, CancellationToken ct) => service.GetOrderAsync(orderId, ct));
+        var receipts = api.MapGroup("/goods-receipts").RequireAuthorization(Permissions.GoodsReceive);
+        receipts.MapPost("", async (CreateGoodsReceiptRequest request, GoodsReceiptService service, ClaimsPrincipal user, CancellationToken ct) =>
+            {
+                var result = await service.CreateAsync(request, user.UserId(), ct);
+                return result.Replayed ? Results.Ok(result) : Results.Created($"/api/v1/goods-receipts/{result.Receipt.Id}", result);
+            })
+            .AddEndpointFilter<NodeInitializedFilter>();
+        receipts.MapGet("", async (DateOnly? from, DateOnly? to, string? q, GoodsReceiptService service, NodeIdentity nodeIdentity,
+                TimeProvider clock, CancellationToken ct) =>
+            {
+                var today = BranchClock.Today(clock.GetUtcNow().UtcDateTime, (await nodeIdentity.GetAsync(ct)).TimeZone);
+                return await service.ListAsync(from ?? new DateOnly(today.Year, today.Month, 1), to ?? today, q, ct);
+            });
+        receipts.MapGet("/{receiptId:guid}", (Guid receiptId, GoodsReceiptService service, CancellationToken ct) =>
+            service.GetAsync(receiptId, ct));
+
         // Stock integrity (admin). The nightly check never repairs; a person reviews and then rebuilds.
         var stockAdmin = api.MapGroup("/admin/stock").RequireAuthorization(Permissions.StockRebuild);
         stockAdmin.MapPost("/integrity-check", (StockIntegrityService service, CancellationToken ct) => service.CheckAsync(ct));

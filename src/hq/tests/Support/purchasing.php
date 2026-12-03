@@ -67,3 +67,50 @@ function poService(): PurchaseOrders
 {
     return app(PurchaseOrders::class);
 }
+
+/** A DAMAGED location for a syncNode(). */
+function damagedLocation(object $node): string
+{
+    return app(MasterDataWriter::class)->create('locations', ['node_id' => $node->id, 'code' => 'RUSAK', 'name' => 'Barang rusak',
+        'type' => 'DAMAGED', 'is_sellable' => false], WriteContext::system());
+}
+
+/**
+ * The node's real GOODS_RECEIPT payload (docs/fixtures/goods-receipt-push.json, written by the C# integration test) with
+ * its references mapped to HQ rows and every other id fresh: 6 good (exp 2027-03-31), then 2 good + 1 damaged
+ * (exp 2027-06-30) against one PO line.
+ *
+ * @param  array<string, string>  $refs  node, location, damaged_location, product, product_unit, purchase_order,
+ *                                       purchase_order_line, supplier, user
+ */
+function fixtureReceipt(array $refs, int $outbox = 1): array
+{
+    $fixture = json_decode((string) file_get_contents(base_path('../../docs/fixtures/goods-receipt-push.json')), true);
+    $map = [];
+    foreach ($fixture['refs'] as $key => $old) {
+        $map[$old] = $refs[$key];
+    }
+    $json = preg_replace_callback('/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/',
+        function (array $m) use (&$map) {
+            return $map[$m[0]] ??= id7();
+        }, (string) json_encode($fixture['payload']));
+    $payload = json_decode((string) $json, true);
+    $payload['tables'][0]['rows'][0]['number'] = 'TB-'.uid();
+    $docId = $payload['tables'][0]['rows'][0]['id'];
+
+    return ['outbox_id' => $outbox, 'doc_type' => 'GOODS_RECEIPT', 'doc_id' => $docId, 'row_version' => 1,
+        'occurred_at' => '2026-12-03 01:00:00.000', 'app_version' => '1.0.0', 'payload' => $payload];
+}
+
+/** A sent PO of one line (10 of the product's base unit) for $node, and the refs fixtureReceipt() needs. */
+function sentPoWithRefs(object $user, object $node, ?string $damaged = null): array
+{
+    $product = syncProduct();
+    $supplier = poSupplier();
+    $po = draftPo($user, $supplier, $node->id, [[$product[1], '10', '1500']]);
+    test()->post("/pembelian/po/{$po}/send")->assertSessionHasNoErrors();
+
+    return ['node' => $node->id, 'location' => $node->location, 'damaged_location' => $damaged ?? damagedLocation($node),
+        'product' => $product[0], 'product_unit' => $product[1], 'purchase_order' => $po, 'purchase_order_line' => poLines($po)[0],
+        'supplier' => $supplier, 'user' => $user->id];
+}

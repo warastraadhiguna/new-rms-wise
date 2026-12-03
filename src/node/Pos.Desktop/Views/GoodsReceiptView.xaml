@@ -1,0 +1,204 @@
+<UserControl x:Class="Pos.Desktop.Views.GoodsReceiptView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:infra="clr-namespace:Pos.Desktop.Infrastructure"
+             FontFamily="Tahoma" FontSize="13" Background="#EEF3FA"
+             infra:FocusBehavior.Request="{Binding FocusRequest}">
+    <!-- Keys as in the other stock forms: F3 another PO, F6 save, Shift+Del delete a row, Esc close. -->
+    <UserControl.InputBindings>
+        <KeyBinding Key="F3" Command="{Binding ChangeOrderCommand}" />
+        <KeyBinding Key="F6" Command="{Binding SaveCommand}" />
+        <KeyBinding Key="Delete" Modifiers="Shift" Command="{Binding DeleteEntryCommand}" />
+        <KeyBinding Key="Escape" Command="{Binding CloseCommand}" />
+    </UserControl.InputBindings>
+    <UserControl.Resources>
+        <infra:VisibleWhenTextConverter x:Key="VisibleWhenText" />
+        <Style x:Key="Right" TargetType="TextBlock">
+            <Setter Property="HorizontalAlignment" Value="Right" />
+            <Setter Property="Margin" Value="0,0,4,0" />
+        </Style>
+        <Style TargetType="DataGrid">
+            <Setter Property="AutoGenerateColumns" Value="False" />
+            <Setter Property="IsReadOnly" Value="True" />
+            <Setter Property="CanUserAddRows" Value="False" />
+            <Setter Property="SelectionMode" Value="Single" />
+            <Setter Property="RowHeight" Value="22" />
+            <Setter Property="RowHeaderWidth" Value="14" />
+            <Setter Property="GridLinesVisibility" Value="All" />
+            <Setter Property="HorizontalGridLinesBrush" Value="#D5DCE6" />
+            <Setter Property="VerticalGridLinesBrush" Value="#D5DCE6" />
+            <Setter Property="Background" Value="White" />
+        </Style>
+        <Style TargetType="Button">
+            <Setter Property="Padding" Value="12,4" />
+            <Setter Property="MinWidth" Value="120" />
+            <Setter Property="Margin" Value="4,0,0,0" />
+        </Style>
+    </UserControl.Resources>
+
+    <DockPanel Margin="10">
+        <TextBlock DockPanel.Dock="Top" Text="Terima Barang" FontSize="24" FontWeight="Bold" Margin="0,4,0,12" />
+
+        <!-- Cari PO -->
+        <Grid DockPanel.Dock="Top" Margin="0,0,0,6">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <TextBlock Text="Cari PO" VerticalAlignment="Center" Margin="0,0,8,0" />
+            <TextBox x:Name="OrderSearchBox" Grid.Column="1" Padding="2" infra:FocusBehavior.Key="order"
+                     infra:SearchNavigation.Results="{Binding ElementName=OrdersGrid}"
+                     Text="{Binding OrderSearchText, UpdateSourceTrigger=PropertyChanged}">
+                <TextBox.InputBindings>
+                    <KeyBinding Key="Enter" Command="{Binding OrderSearchEnterCommand}" />
+                </TextBox.InputBindings>
+            </TextBox>
+            <TextBlock Grid.Column="2" VerticalAlignment="Center" Margin="8,0,0,0">
+                <Hyperlink Command="{Binding ChangeOrderCommand}">Ganti PO [F3]</Hyperlink>
+            </TextBlock>
+        </Grid>
+        <DataGrid x:Name="OrdersGrid" DockPanel.Dock="Top" Height="110" Margin="0,0,0,8"
+                  ItemsSource="{Binding OpenOrders}" SelectedItem="{Binding SelectedOpenOrder}">
+            <DataGrid.InputBindings>
+                <KeyBinding Key="Enter" Command="{Binding TakeOrderCommand}"
+                            CommandParameter="{Binding SelectedItem, RelativeSource={RelativeSource AncestorType=DataGrid}}" />
+                <MouseBinding Gesture="LeftDoubleClick" Command="{Binding TakeOrderCommand}"
+                              CommandParameter="{Binding SelectedItem, RelativeSource={RelativeSource AncestorType=DataGrid}}" />
+            </DataGrid.InputBindings>
+            <DataGrid.Columns>
+                <DataGridTextColumn Header="No PO" Binding="{Binding Number}" Width="190" />
+                <DataGridTextColumn Header="Tanggal" Binding="{Binding OrderDate, StringFormat=dd/MM/yyyy}" Width="95" />
+                <DataGridTextColumn Header="Supplier" Binding="{Binding SupplierName}" Width="*" />
+                <DataGridTextColumn Header="Perkiraan Tiba" Binding="{Binding ExpectedDate, StringFormat=dd/MM/yyyy}" Width="110" />
+                <DataGridTextColumn Header="Baris Belum Lengkap" Binding="{Binding OpenLineCount}" Width="140" />
+            </DataGrid.Columns>
+        </DataGrid>
+
+        <!-- The chosen PO, surat jalan, notes -->
+        <Grid DockPanel.Dock="Top" Margin="0,0,0,6">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="170" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="220" />
+            </Grid.ColumnDefinitions>
+            <TextBlock x:Name="OrderText" Text="{Binding OrderText}" FontWeight="SemiBold" VerticalAlignment="Center" />
+            <TextBlock Grid.Column="1" Text="No Surat Jalan" VerticalAlignment="Center" Margin="12,0,8,0" />
+            <TextBox x:Name="SupplierDocNoBox" Grid.Column="2" Padding="2" MaxLength="60"
+                     Text="{Binding SupplierDocNo, UpdateSourceTrigger=PropertyChanged}" />
+            <TextBlock Grid.Column="3" Text="Keterangan" VerticalAlignment="Center" Margin="12,0,8,0" />
+            <TextBox x:Name="NotesBox" Grid.Column="4" Padding="2" Text="{Binding NotesText, UpdateSourceTrigger=PropertyChanged}" />
+        </Grid>
+
+        <!-- Scan: selects the PO line -->
+        <Grid DockPanel.Dock="Top" Margin="0,0,0,6">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <TextBlock Text="Scan / Kode" VerticalAlignment="Center" Margin="0,0,8,0" />
+            <TextBox x:Name="ScanBox" Grid.Column="1" Padding="2" infra:FocusBehavior.Key="scan"
+                     infra:SearchNavigation.Results="{Binding ElementName=OrderLinesGrid}"
+                     Text="{Binding ScanText, UpdateSourceTrigger=PropertyChanged}">
+                <TextBox.InputBindings>
+                    <KeyBinding Key="Enter" Command="{Binding ScanEnterCommand}" />
+                </TextBox.InputBindings>
+            </TextBox>
+        </Grid>
+        <DataGrid x:Name="OrderLinesGrid" DockPanel.Dock="Top" Height="170" Margin="0,0,0,6"
+                  ItemsSource="{Binding OrderLines}" SelectedItem="{Binding SelectedOrderLine}">
+            <DataGrid.InputBindings>
+                <KeyBinding Key="Enter" Command="{Binding TakeOrderLineCommand}"
+                            CommandParameter="{Binding SelectedItem, RelativeSource={RelativeSource AncestorType=DataGrid}}" />
+                <MouseBinding Gesture="LeftDoubleClick" Command="{Binding TakeOrderLineCommand}"
+                              CommandParameter="{Binding SelectedItem, RelativeSource={RelativeSource AncestorType=DataGrid}}" />
+            </DataGrid.InputBindings>
+            <DataGrid.RowStyle>
+                <Style TargetType="DataGridRow">
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding IsOver}" Value="True">
+                            <Setter Property="Background" Value="#FFF4E0" />
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </DataGrid.RowStyle>
+            <DataGrid.Columns>
+                <DataGridTextColumn Header="No" Binding="{Binding No}" Width="40" />
+                <DataGridTextColumn Header="Kode Barang" Binding="{Binding Code}" Width="100" />
+                <DataGridTextColumn Header="Nama Barang" Binding="{Binding Name}" Width="*" />
+                <DataGridTextColumn Header="Satuan" Binding="{Binding UnitCode}" Width="60" />
+                <DataGridTextColumn Header="Dipesan" Binding="{Binding OrderedText}" Width="75" ElementStyle="{StaticResource Right}" />
+                <DataGridTextColumn Header="Sudah Diterima" Binding="{Binding ReceivedText}" Width="105" ElementStyle="{StaticResource Right}" />
+                <DataGridTextColumn Header="Sisa" Binding="{Binding RemainingText}" Width="70" ElementStyle="{StaticResource Right}" />
+                <DataGridTextColumn Header="Diterima Sekarang" Binding="{Binding NowText}" Width="125" ElementStyle="{StaticResource Right}" />
+                <DataGridTextColumn Header="Keterangan" Binding="{Binding WarningText}" Width="170">
+                    <DataGridTextColumn.ElementStyle>
+                        <Style TargetType="TextBlock">
+                            <Setter Property="Foreground" Value="#B35C00" />
+                        </Style>
+                    </DataGridTextColumn.ElementStyle>
+                </DataGridTextColumn>
+            </DataGrid.Columns>
+        </DataGrid>
+
+        <!-- Entry for the selected PO line: Qty Baik -> Expired -> Qty Rusak (Enter adds) -->
+        <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,8">
+            <TextBlock Text="Qty Baik" VerticalAlignment="Center" Margin="0,0,6,0" />
+            <TextBox x:Name="GoodQtyBox" Width="70" Padding="2" infra:FocusBehavior.Key="good"
+                     Text="{Binding GoodQtyText, UpdateSourceTrigger=PropertyChanged}">
+                <TextBox.InputBindings>
+                    <KeyBinding Key="Enter" Command="{Binding GoodEnterCommand}" />
+                </TextBox.InputBindings>
+            </TextBox>
+            <TextBlock Text="Expired (dd/mm/yyyy)" VerticalAlignment="Center" Margin="12,0,6,0" />
+            <TextBox x:Name="ExpiryBox" Width="100" Padding="2" infra:FocusBehavior.Key="expiry"
+                     Text="{Binding ExpiryText, UpdateSourceTrigger=PropertyChanged}">
+                <TextBox.InputBindings>
+                    <KeyBinding Key="Enter" Command="{Binding ExpiryEnterCommand}" />
+                </TextBox.InputBindings>
+            </TextBox>
+            <TextBlock Text="Qty Rusak" VerticalAlignment="Center" Margin="12,0,6,0" />
+            <TextBox x:Name="DamagedQtyBox" Width="70" Padding="2" infra:FocusBehavior.Key="damaged"
+                     Text="{Binding DamagedQtyText, UpdateSourceTrigger=PropertyChanged}">
+                <TextBox.InputBindings>
+                    <KeyBinding Key="Enter" Command="{Binding AddEntryCommand}" />
+                </TextBox.InputBindings>
+            </TextBox>
+            <TextBlock Text="Lokasi" VerticalAlignment="Center" Margin="12,0,6,0" />
+            <ComboBox x:Name="LocationBox" Width="180" ItemsSource="{Binding Locations}" DisplayMemberPath="Display"
+                      SelectedItem="{Binding EntryLocation}" />
+            <Button x:Name="AddButton" Content="Tambah [Enter]" Command="{Binding AddEntryCommand}" />
+        </StackPanel>
+
+        <!-- bottom: messages and buttons -->
+        <DockPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                <Button x:Name="SaveButton" Content="Simpan [F6]" Command="{Binding SaveCommand}" />
+                <Button x:Name="DeleteButton" Content="Hapus [SHF DEL]" Command="{Binding DeleteEntryCommand}" />
+            </StackPanel>
+            <StackPanel VerticalAlignment="Center">
+                <TextBlock x:Name="InfoText" Text="{Binding InfoMessage}" Foreground="#1E6B2E" TextWrapping="Wrap"
+                           Visibility="{Binding InfoMessage, Converter={StaticResource VisibleWhenText}}" />
+                <TextBlock x:Name="WarningText" Text="{Binding WarningMessage}" Foreground="#B35C00" TextWrapping="Wrap"
+                           Visibility="{Binding WarningMessage, Converter={StaticResource VisibleWhenText}}" />
+                <TextBlock x:Name="StatusText" Text="{Binding StatusMessage}" Foreground="Firebrick" TextWrapping="Wrap"
+                           Visibility="{Binding StatusMessage, Converter={StaticResource VisibleWhenText}}" />
+            </StackPanel>
+        </DockPanel>
+
+        <!-- What this receipt records: one row per PO line and expiry date -->
+        <DataGrid x:Name="EntriesGrid" ItemsSource="{Binding Entries}" SelectedItem="{Binding SelectedEntry}">
+            <DataGrid.Columns>
+                <DataGridTextColumn Header="Kode Barang" Binding="{Binding Code}" Width="100" />
+                <DataGridTextColumn Header="Nama Barang" Binding="{Binding Name}" Width="*" />
+                <DataGridTextColumn Header="Satuan" Binding="{Binding UnitCode}" Width="60" />
+                <DataGridTextColumn Header="Qty Baik" Binding="{Binding GoodText}" Width="75" ElementStyle="{StaticResource Right}" />
+                <DataGridTextColumn Header="Expired" Binding="{Binding ExpiryText}" Width="95" />
+                <DataGridTextColumn Header="Qty Rusak" Binding="{Binding DamagedText}" Width="75" ElementStyle="{StaticResource Right}" />
+                <DataGridTextColumn Header="Lokasi" Binding="{Binding LocationCode}" Width="100" />
+            </DataGrid.Columns>
+        </DataGrid>
+    </DockPanel>
+</UserControl>

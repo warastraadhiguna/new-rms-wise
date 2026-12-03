@@ -257,14 +257,18 @@ public sealed class DevSeeder(TransactionRunner runner, TimeProvider clock, ILog
             INSERT INTO payment_methods (id, code, name, is_cash, is_credit)
             SELECT @id, 'RETURN', 'RETUR', 0, 0 FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM payment_methods WHERE code = 'RETURN')
             """, new { id = Guid.CreateVersion7() });
-        foreach (var permission in new[] { "sale.history", "sale.void", "sale.return.late", "sync.manage" })
+        foreach (var (role, permission) in new[]
+                 {
+                     ("STORE_ADMIN", "sale.history"), ("STORE_ADMIN", "sale.void"), ("STORE_ADMIN", "sale.return.late"),
+                     ("STORE_ADMIN", "sync.manage"), ("STORE_ADMIN", "goods.receive"), ("WAREHOUSE_STAFF", "goods.receive"),
+                 })
         {
             changes += await Exec(
                 """
                 UPDATE roles SET permissions = JSON_ARRAY_APPEND(permissions, '$', @permission)
-                WHERE code = 'STORE_ADMIN' AND JSON_TYPE(permissions) = 'ARRAY'
+                WHERE code = @role AND JSON_TYPE(permissions) = 'ARRAY'
                   AND NOT JSON_CONTAINS(permissions, JSON_QUOTE(@permission)) AND NOT JSON_CONTAINS(permissions, '"*"')
-                """, new { permission });
+                """, new { role, permission });
         }
         return changes;
     }
@@ -274,7 +278,7 @@ public sealed class DevSeeder(TransactionRunner runner, TimeProvider clock, ILog
     private const string FullPermissions = """["*"]""";
 
     /// <summary>Warehouse staff: stock screens and location transfers, no selling (owner's decision for 9c).</summary>
-    private const string WarehouseStaffPermissions = """["stock.view","stock.transfer"]""";
+    private const string WarehouseStaffPermissions = """["stock.view","stock.transfer","goods.receive"]""";
 
     /// <summary>
     /// Role WAREHOUSE_STAFF and the dev user gudang1 (at the first node) when missing. Safe to repeat.
@@ -310,7 +314,7 @@ public sealed class DevSeeder(TransactionRunner runner, TimeProvider clock, ILog
 
     /// <summary>Store admin / supervisor: everything a store needs, but not stock.rebuild (owner's decision).</summary>
     private const string StoreAdminPermissions =
-        """["shift.open","shift.close","shift.share","sale.create","sale.discount.override","sale.line.delete","discount.max:100","stock.view","stock.transfer","sale.history","sale.void","sale.return.late","sync.manage"]""";
+        """["shift.open","shift.close","shift.share","sale.create","sale.discount.override","sale.line.delete","discount.max:100","stock.view","stock.transfer","sale.history","sale.void","sale.return.late","sync.manage","goods.receive"]""";
 
     /// <summary>Receipt texts, one setting per field like the RMS 2 company table and footerText1/footerText2.</summary>
     private static readonly (string Key, string Value)[] ReceiptSettings =

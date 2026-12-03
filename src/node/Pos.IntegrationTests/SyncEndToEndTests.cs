@@ -193,6 +193,47 @@ public class SyncEndToEndTests(DatabaseFixture db) : IAsyncLifetime
     }
 
     [DatabaseFact]
+    public async Task A_po_from_hq_is_received_in_part_the_receipt_goes_up_and_a_po_closed_by_hq_is_no_longer_open()
+    {
+        var item = AddHqProduct(4000m);
+        var po = AddHqPurchaseOrder(item.Product, item.ProductUnit);
+        await Agent.RunOnceAsync(CancellationToken.None);
+        var name = "gr" + Guid.NewGuid().ToString("N")[..12];
+        var userId = await db.CreateUserAsync(name, "secret-1", roles: [("[\"goods.receive\"]", (Guid?)db.NodeId)]);
+        var token = db.TokenFor(userId, name, [Pos.Shared.Auth.Permissions.GoodsReceive]);
+        var receiptId = Guid.CreateVersion7();
+
+        var (status, _) = await _client.PostAsync("/api/v1/goods-receipts", new
+        {
+            Id = receiptId, PurchaseOrderId = po.Order,
+            Lines = new[] { new { PurchaseOrderLineId = po.Line, GoodQty = 4m, DamagedQty = 0m, ExpiryDate = (DateOnly?)null, LocationId = db.LocationA } },
+        }, token);
+        Assert.Equal(HttpStatusCode.Created, status);
+        await Agent.RunOnceAsync(CancellationToken.None);
+
+        var line = _hq.Row(receiptId.ToString(), "goods_receipt_lines")!;
+        Assert.Equal(po.Line.ToString(), line["purchase_order_line_id"]!.GetValue<string>());
+        Assert.Equal("4.0000", line["base_qty"]!.GetValue<string>());
+        Assert.NotNull(_hq.Row(receiptId.ToString(), "stock_ledger"));
+        Assert.Equal(0, await PendingAsync(receiptId));
+
+        // HQ closes the rest: the node pulls it, the PO is no longer open, receiving against it is refused.
+        _hq.AddChange("purchase_orders", new JsonObject
+        {
+            ["id"] = po.Order.ToString(), ["status"] = "CLOSED", ["closed_at"] = "2026-12-03 03:00:00.000", ["close_reason"] = "Sisa tidak dikirim",
+        });
+        await Agent.RunOnceAsync(CancellationToken.None);
+        var (_, open) = await _client.GetAsync("/api/v1/purchase-orders/open", token);
+        Assert.DoesNotContain(open.EnumerateArray(), o => o.GetProperty("id").GetGuid() == po.Order);
+        var (refused, body) = await _client.PostAsync("/api/v1/goods-receipts", new
+        {
+            Id = Guid.CreateVersion7(), PurchaseOrderId = po.Order,
+            Lines = new[] { new { PurchaseOrderLineId = po.Line, GoodQty = 1m, DamagedQty = 0m, ExpiryDate = (DateOnly?)null, LocationId = db.LocationA } },
+        }, token);
+        Assert.Equal((HttpStatusCode.Conflict, "po_not_open"), (refused, body.Str("code")));
+    }
+
+    [DatabaseFact]
     public async Task Pull_pages_are_applied_until_hq_has_nothing_newer()
     {
         _factory.Services.GetRequiredService<SyncOptions>().PullLimit = 2;

@@ -14,6 +14,7 @@ public static class SyncDocTypes
     public const string LocationTransfer = "LOCATION_TRANSFER";
     public const string SaleVoid = "SALE_VOID";
     public const string SaleReturn = "SALE_RETURN";
+    public const string GoodsReceipt = "GOODS_RECEIPT";
 }
 
 /// <summary>

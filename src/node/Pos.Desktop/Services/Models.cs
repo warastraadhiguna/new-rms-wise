@@ -262,6 +262,51 @@ public sealed record FailedOutboxItem(
     long OutboxId, string DocType, Guid DocId, int RowVersion, string? Number, DateTime CreatedAt, int Attempts,
     string? LastError, string Status, DateTime? FailedAt, DateTime? NextAttemptAt, string TimeZone);
 
+
+// ---- Terima Barang (goods.receive) -------------------------------------------------------------
+
+/// <summary>GET /api/v1/purchase-orders/open: a SENT PO of this node with something left to receive.</summary>
+public sealed record OpenPurchaseOrder(
+    Guid Id, string Number, string SupplierName, DateOnly OrderDate, DateOnly? ExpectedDate, int LineCount, int OpenLineCount);
+
+/// <summary>A PO line with what this node received so far (PO unit) and the product's barcodes for scanning.</summary>
+public sealed record PurchaseOrderLineForReceipt(
+    Guid Id, int LineNo, Guid ProductId, string Sku, string Name, Guid ProductUnitId, string UnitCode, decimal Qty, decimal Conversion,
+    decimal ReceivedQty, decimal RemainingQty, bool TrackExpiry, bool AllowDecimal, IReadOnlyList<string> Barcodes);
+
+public sealed record ReceiptLocation(Guid Id, string Code, string Name, string Type)
+{
+    public string Display => $"{Code} - {Name}";
+}
+
+/// <summary>GET /api/v1/purchase-orders/{id}.</summary>
+public sealed record PurchaseOrderForReceipt(
+    Guid Id, string Number, string Status, Guid SupplierId, string SupplierName, DateOnly OrderDate, DateOnly? ExpectedDate, string? Notes,
+    IReadOnlyList<PurchaseOrderLineForReceipt> Lines, IReadOnlyList<ReceiptLocation> Locations, Guid? DefaultLocationId,
+    Guid? DamagedLocationId);
+
+public sealed record GoodsReceiptLineRequest(Guid PurchaseOrderLineId, decimal GoodQty, decimal DamagedQty, DateOnly? ExpiryDate, Guid LocationId);
+
+/// <param name="Id">UUID v7 made here; sent again after a failure it is stored once.</param>
+public sealed record CreateGoodsReceiptRequest(
+    Guid Id, Guid PurchaseOrderId, IReadOnlyList<GoodsReceiptLineRequest> Lines, string? SupplierDocNo = null, string? Notes = null);
+
+public sealed record GoodsReceiptLine(
+    int LineNo, Guid? PurchaseOrderLineId, Guid ProductId, string Sku, string Name, string UnitCode, decimal Qty, decimal DamagedQty,
+    decimal BaseQty, decimal DamagedBaseQty, DateOnly? ExpiryDate, Guid LocationId, string LocationCode, string? DamagedLocationCode);
+
+/// <summary>A stored goods receipt (UTC time) with the receipt texts for the "Bukti Terima Barang".</summary>
+public sealed record GoodsReceiptInfo(
+    Guid Id, Guid NodeId, string Number, Guid? PurchaseOrderId, string? PurchaseOrderNumber, string? SupplierName, string? SupplierDocNo,
+    DateTime ReceivedAt, string TimeZone, string? Notes, Guid CreatedBy, string CreatedByName, IReadOnlyList<GoodsReceiptLine> Lines,
+    ReceiptText? Receipt);
+
+public sealed record GoodsReceiptResult(GoodsReceiptInfo Receipt, bool Replayed, IReadOnlyList<Pos.Shared.Purchasing.ReceiptWarning> Warnings);
+
+public sealed record GoodsReceiptSummary(
+    Guid Id, string Number, DateTime ReceivedAt, string? PurchaseOrderNumber, string? SupplierName, string? SupplierDocNo,
+    string CreatedByName, int LineCount, decimal DamagedBaseQty, string TimeZone);
+
 public interface INodeApi
 {
     Task<LoginResult> LoginAsync(string username, string password, CancellationToken ct = default);
@@ -335,6 +380,17 @@ public interface INodeApi
 
     /// <summary>Kartu Stok: branch dates from..to inclusive, one page of ledger rows.</summary>
     Task<StockCard> GetStockCardAsync(Guid productId, Guid? locationId, DateOnly from, DateOnly to, int offset, int limit, CancellationToken ct = default);
+
+    /// <summary>Terima Barang: open POs of this node (search by PO number or supplier).</summary>
+    Task<IReadOnlyList<OpenPurchaseOrder>> GetOpenPurchaseOrdersAsync(string? query, CancellationToken ct = default);
+
+    Task<PurchaseOrderForReceipt> GetPurchaseOrderForReceiptAsync(Guid orderId, CancellationToken ct = default);
+
+    Task<GoodsReceiptResult> CreateGoodsReceiptAsync(CreateGoodsReceiptRequest request, CancellationToken ct = default);
+
+    Task<IReadOnlyList<GoodsReceiptSummary>> GetGoodsReceiptsAsync(DateOnly from, DateOnly to, string? query, CancellationToken ct = default);
+
+    Task<GoodsReceiptInfo> GetGoodsReceiptAsync(Guid receiptId, CancellationToken ct = default);
 
     /// <summary>Form Mutasi Lokasi: store the transfer (201 or the stored one for the same id).</summary>
     Task<LocationTransfer> CreateLocationTransferAsync(CreateLocationTransferRequest request, CancellationToken ct = default);

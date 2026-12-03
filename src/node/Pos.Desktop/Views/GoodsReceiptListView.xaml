@@ -1,0 +1,86 @@
+<UserControl x:Class="Pos.Desktop.Views.GoodsReceiptListView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:infra="clr-namespace:Pos.Desktop.Infrastructure"
+             FontFamily="Tahoma" FontSize="13" Background="#EEF3FA"
+             infra:FocusBehavior.Request="{Binding FocusRequest}">
+    <UserControl.InputBindings>
+        <KeyBinding Key="F5" Command="{Binding ReprintCommand}" />
+        <KeyBinding Key="Escape" Command="{Binding CloseCommand}" />
+    </UserControl.InputBindings>
+    <UserControl.Resources>
+        <infra:VisibleWhenTextConverter x:Key="VisibleWhenText" />
+        <Style TargetType="Button">
+            <Setter Property="Padding" Value="12,4" />
+            <Setter Property="MinWidth" Value="120" />
+            <Setter Property="Margin" Value="12,0,0,0" />
+        </Style>
+        <Style TargetType="DataGrid">
+            <Setter Property="AutoGenerateColumns" Value="False" />
+            <Setter Property="IsReadOnly" Value="True" />
+            <Setter Property="CanUserAddRows" Value="False" />
+            <Setter Property="SelectionMode" Value="Single" />
+            <Setter Property="RowHeight" Value="22" />
+            <Setter Property="RowHeaderWidth" Value="14" />
+            <Setter Property="GridLinesVisibility" Value="All" />
+            <Setter Property="HorizontalGridLinesBrush" Value="#D5DCE6" />
+            <Setter Property="VerticalGridLinesBrush" Value="#D5DCE6" />
+            <Setter Property="Background" Value="White" />
+        </Style>
+    </UserControl.Resources>
+
+    <DockPanel Margin="10">
+        <TextBlock DockPanel.Dock="Top" Text="Daftar Terima Barang" FontSize="24" FontWeight="Bold" Margin="0,4,0,12" />
+
+        <StackPanel x:Name="FilterPanel" DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,8">
+            <StackPanel.InputBindings>
+                <KeyBinding Key="Enter" Command="{Binding ShowCommand}" />
+            </StackPanel.InputBindings>
+            <TextBlock Text="Dari" VerticalAlignment="Center" Margin="0,0,8,0" />
+            <DatePicker x:Name="FromBox" SelectedDate="{Binding FromDate}" Width="130" />
+            <TextBlock Text="Sampai" VerticalAlignment="Center" Margin="12,0,8,0" />
+            <DatePicker x:Name="ToBox" SelectedDate="{Binding ToDate}" Width="130" />
+            <TextBlock Text="Cari" VerticalAlignment="Center" Margin="12,0,8,0" />
+            <TextBox x:Name="SearchBox" Width="200" Padding="2" Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}" />
+            <Button x:Name="ShowButton" Content="Tampilkan [Enter]" Command="{Binding ShowCommand}" />
+            <Button x:Name="ReprintButton" Content="Cetak Ulang [F5]" Command="{Binding ReprintCommand}" />
+        </StackPanel>
+
+        <StackPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
+            <TextBlock x:Name="CountText" Text="{Binding CountText}" Foreground="#555" />
+            <TextBlock x:Name="StatusText" Text="{Binding StatusMessage}" Foreground="Firebrick"
+                       Visibility="{Binding StatusMessage, Converter={StaticResource VisibleWhenText}}" />
+        </StackPanel>
+
+        <DataGrid x:Name="DetailGrid" DockPanel.Dock="Bottom" Height="170" Margin="0,8,0,0" ItemsSource="{Binding DetailLines}">
+            <DataGrid.Columns>
+                <DataGridTextColumn Header="Kode Barang" Binding="{Binding Code}" Width="100" />
+                <DataGridTextColumn Header="Nama Barang" Binding="{Binding Name}" Width="*" />
+                <DataGridTextColumn Header="Satuan" Binding="{Binding UnitCode}" Width="60" />
+                <DataGridTextColumn Header="Qty Baik" Binding="{Binding GoodText}" Width="75" />
+                <DataGridTextColumn Header="Expired" Binding="{Binding ExpiryText}" Width="95" />
+                <DataGridTextColumn Header="Qty Rusak" Binding="{Binding DamagedText}" Width="75" />
+                <DataGridTextColumn Header="Lokasi" Binding="{Binding LocationText}" Width="170" />
+            </DataGrid.Columns>
+        </DataGrid>
+
+        <DataGrid x:Name="RowsGrid" ItemsSource="{Binding Rows}" SelectedItem="{Binding SelectedRow}" infra:FocusBehavior.Key="rows">
+            <DataGrid.InputBindings>
+                <MouseBinding Gesture="LeftDoubleClick" Command="{Binding OpenDetailCommand}"
+                              CommandParameter="{Binding SelectedItem, RelativeSource={RelativeSource AncestorType=DataGrid}}" />
+                <KeyBinding Key="Enter" Command="{Binding OpenDetailCommand}"
+                            CommandParameter="{Binding SelectedItem, RelativeSource={RelativeSource AncestorType=DataGrid}}" />
+            </DataGrid.InputBindings>
+            <DataGrid.Columns>
+                <DataGridTextColumn Header="Tanggal" Binding="{Binding TimeText}" Width="130" />
+                <DataGridTextColumn Header="No Terima" Binding="{Binding Number}" Width="190" />
+                <DataGridTextColumn Header="No PO" Binding="{Binding PurchaseOrderNumber}" Width="180" />
+                <DataGridTextColumn Header="Supplier" Binding="{Binding SupplierName}" Width="*" />
+                <DataGridTextColumn Header="Surat Jalan" Binding="{Binding SupplierDocNo}" Width="110" />
+                <DataGridTextColumn Header="Baris" Binding="{Binding LineCount}" Width="50" />
+                <DataGridTextColumn Header="Rusak" Binding="{Binding DamagedText}" Width="80" />
+                <DataGridTextColumn Header="Oleh" Binding="{Binding CreatedByName}" Width="130" />
+            </DataGrid.Columns>
+        </DataGrid>
+    </DockPanel>
+</UserControl>

@@ -43,6 +43,7 @@ final class PermissionCatalog
                 ['name' => 'stock.view', 'label' => 'Melihat stok, kartu stok, dan laporan stok'],
                 ['name' => 'stock.transfer', 'label' => 'Mutasi stok antar lokasi'],
                 ['name' => 'stock.rebuild', 'label' => 'Memperbaiki saldo stok dari kartu stok'],
+                ['name' => 'goods.receive', 'label' => 'Terima barang dari supplier (PO dari pusat)'],
             ]],
             ['group' => 'Pembelian', 'items' => [
                 ['name' => 'purchase.view', 'label' => 'Melihat PO, penerimaan, faktur, dan hutang'],

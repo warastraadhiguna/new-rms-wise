@@ -38,6 +38,12 @@
         <DataTemplate DataType="{x:Type vm:LocationTransferListViewModel}">
             <views:LocationTransferListView />
         </DataTemplate>
+        <DataTemplate DataType="{x:Type vm:GoodsReceiptViewModel}">
+            <views:GoodsReceiptView />
+        </DataTemplate>
+        <DataTemplate DataType="{x:Type vm:GoodsReceiptListViewModel}">
+            <views:GoodsReceiptListView />
+        </DataTemplate>
         <DataTemplate DataType="{x:Type vm:FailedSyncViewModel}">
             <views:FailedSyncView />
         </DataTemplate>
@@ -72,6 +78,11 @@
                 <MenuItem x:Name="LocationTransferMenuItem" Header="Form Mutasi Lokasi" Command="{Binding OpenLocationTransferCommand}"
                           Visibility="{Binding CanTransfer, Converter={StaticResource BoolToVisibility}}" />
                 <MenuItem x:Name="LocationTransferListMenuItem" Header="Daftar Mutasi Lokasi" Command="{Binding OpenLocationTransferListCommand}" />
+                <Separator Visibility="{Binding CanReceiveGoods, Converter={StaticResource BoolToVisibility}}" />
+                <MenuItem x:Name="GoodsReceiptMenuItem" Header="Terima Barang" Command="{Binding OpenGoodsReceiptCommand}"
+                          Visibility="{Binding CanReceiveGoods, Converter={StaticResource BoolToVisibility}}" />
+                <MenuItem x:Name="GoodsReceiptListMenuItem" Header="Daftar Terima Barang" Command="{Binding OpenGoodsReceiptListCommand}"
+                          Visibility="{Binding CanReceiveGoods, Converter={StaticResource BoolToVisibility}}" />
             </MenuItem>
             <MenuItem x:Name="ReportMenu" Header="_Laporan"
                       Visibility="{Binding CanViewStock, Converter={StaticResource BoolToVisibility}}">

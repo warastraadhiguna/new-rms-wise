@@ -77,7 +77,10 @@ public partial class App : Application
                 sp.GetRequiredService<ReceiptService>(), sp.GetRequiredService<SessionState>()),
             ReturnList: () => new ReturnListViewModel(sp.GetRequiredService<INodeApi>(), sp.GetRequiredService<IDialogService>(),
                 sp.GetRequiredService<ReceiptService>()),
-            FailedSync: () => new FailedSyncViewModel(sp.GetRequiredService<INodeApi>(), sp.GetRequiredService<IDialogService>())),
+            FailedSync: () => new FailedSyncViewModel(sp.GetRequiredService<INodeApi>(), sp.GetRequiredService<IDialogService>()),
+            GoodsReceipt: () => new GoodsReceiptViewModel(sp.GetRequiredService<INodeApi>(), sp.GetRequiredService<IDialogService>(),
+                sp.GetRequiredService<ReceiptService>()),
+            GoodsReceiptList: () => new GoodsReceiptListViewModel(sp.GetRequiredService<INodeApi>(), sp.GetRequiredService<ReceiptService>())),
             sp.GetRequiredService<IDialogService>(), sp.GetRequiredService<INavigator>(),
             new SyncStatusViewModel(sp.GetRequiredService<INodeApi>())));
         services.AddTransient<LoginWindow>();

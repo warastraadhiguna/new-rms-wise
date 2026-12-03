@@ -328,4 +328,36 @@ public class ContractTests
         Assert.Contains("\"supervisor_password\":\"pw\"", body);
         Assert.Contains("\"notes\":\"catatan\"", body);
     }
+
+    [Fact]
+    public async Task Purchase_order_for_receipt()
+    {
+        _server.Reply(HttpStatusCode.OK, Json("purchase-order-receipt"));
+
+        var order = await Client().GetPurchaseOrderForReceiptAsync(Guid.CreateVersion7());
+
+        Assert.Equal(("HQ-PO-202612-000010", new DateOnly(2026, 12, 5)), (order.Number, order.ExpectedDate));
+        var line = Assert.Single(order.Lines);
+        Assert.Equal((10m, 24m, 2.5m, 7.5m, true, false), (line.Qty, line.Conversion, line.ReceivedQty, line.RemainingQty, line.TrackExpiry, line.AllowDecimal));
+        Assert.Equal(["899100100", "899100124"], line.Barcodes);
+        Assert.Equal("DAMAGED", order.Locations[1].Type);
+        Assert.Equal(order.Locations[0].Id, order.DefaultLocationId);
+    }
+
+    [Fact]
+    public async Task Goods_receipt_result()
+    {
+        _server.Reply(HttpStatusCode.Created, Json("goods-receipt-result"));
+
+        var result = await Client().CreateGoodsReceiptAsync(new CreateGoodsReceiptRequest(Guid.CreateVersion7(), Guid.CreateVersion7(), []));
+
+        Assert.Equal("TK01-TB-202612-000004", result.Receipt.Number);
+        Assert.Equal(new DateTime(2026, 12, 3, 8, 33, 9, 649, DateTimeKind.Utc), result.Receipt.ReceivedAt);
+        var line = Assert.Single(result.Receipt.Lines);
+        Assert.Equal((2m, 1m, new DateOnly(2027, 6, 30), "RUSAK"), (line.Qty, line.DamagedQty, line.ExpiryDate, line.DamagedLocationCode));
+        Assert.Equal(["TOKO DEV", "Jl. Merdeka No. 1", "Jakarta", "Telp. 021-5550123"], result.Receipt.Receipt!.HeaderLines);
+        Assert.Equal(0.5m, Assert.Single(result.Warnings).ExcessQty);
+        var body = _server.Requests.Last().Body!;
+        Assert.Contains("\"purchase_order_id\"", body, StringComparison.Ordinal);
+    }
 }

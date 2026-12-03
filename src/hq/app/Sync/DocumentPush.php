@@ -25,7 +25,8 @@ final class DocumentPush
         'locations' => 'lokasi', 'nodes' => 'node', 'contacts' => 'kontak', 'payment_methods' => 'metode bayar',
         'reasons' => 'alasan', 'promotions' => 'promosi', 'cashier_shifts' => 'shift kasir', 'sales' => 'nota penjualan',
         'sale_lines' => 'baris nota', 'sale_returns' => 'retur', 'location_transfers' => 'mutasi lokasi',
-        'stock_counts' => 'stok opname', 'units' => 'satuan',
+        'stock_counts' => 'stok opname', 'units' => 'satuan', 'purchase_orders' => 'PO', 'purchase_order_lines' => 'baris PO',
+        'delivery_notes' => 'surat jalan', 'delivery_note_lines' => 'baris surat jalan', 'goods_receipts' => 'terima barang',
     ];
 
     public function __construct(private readonly SyncSchema $schema, private readonly SyncRejections $rejections) {}
@@ -238,6 +239,9 @@ final class DocumentPush
         }
 
         $this->requireReferences($doc['tables']);
+        if ($doc['doc_type'] === 'GOODS_RECEIPT') {
+            $this->requireOwnOrder($node, $doc['tables']);
+        }
 
         $spec = DocumentTypes::TYPES[$doc['doc_type']];
         $newLedger = [];
@@ -262,6 +266,32 @@ final class DocumentPush
             : DB::table('inbound_documents')->where('doc_id', $doc['doc_id'])->update($values);
 
         return 'accepted';
+    }
+
+    /**
+     * A goods receipt against a PO: the PO was sent to this node, and every line points at a line of that PO.
+     * (Whether HQ closed or cancelled the PO meanwhile does not matter: the goods arrived, the receipt is accepted.)
+     *
+     * @param  array<string, list<array<string, mixed>>>  $tables
+     *
+     * @throws SyncRejection foreign_po (for good)
+     */
+    private function requireOwnOrder(SyncNode $node, array $tables): void
+    {
+        $order = $tables['goods_receipts'][0]['purchase_order_id'] ?? null;
+        if ($order === null) {
+            return;
+        }
+        $target = DB::table('purchase_orders')->where('id', $order)->value('target_node_id');
+        if ($target !== $node->id) {
+            throw new SyncRejection('foreign_po', 'PO ini tidak dikirim ke node ini.');
+        }
+        $lines = array_values(array_unique(array_filter(array_map(
+            fn (array $row) => $row['purchase_order_line_id'] ?? null, $tables['goods_receipt_lines'] ?? []))));
+        $own = DB::table('purchase_order_lines')->where('purchase_order_id', $order)->whereIn('id', $lines)->count();
+        if ($own !== count($lines)) {
+            throw new SyncRejection('foreign_po', 'Ada baris penerimaan yang bukan baris PO ini.');
+        }
     }
 
     /**
