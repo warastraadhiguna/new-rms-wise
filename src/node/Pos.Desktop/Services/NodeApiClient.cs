@@ -128,6 +128,12 @@ public sealed class NodeApiClient(HttpClient http, SessionState session, Desktop
             (locationId is { } location ? $"&location_id={location}" : ""),
             null, authenticated: true, withDevice: false, ct);
 
+    public Task<StockAdjustmentOptions> GetStockAdjustmentOptionsAsync(CancellationToken ct = default) =>
+        SendAsync<StockAdjustmentOptions>(HttpMethod.Get, "api/v1/stock-adjustments/options", null, authenticated: true, withDevice: false, ct);
+
+    public Task<StockAdjustmentInfo> CreateStockAdjustmentAsync(CreateStockAdjustmentRequest request, CancellationToken ct = default) =>
+        SendAsync<StockAdjustmentInfo>(HttpMethod.Post, "api/v1/stock-adjustments", request, authenticated: true, withDevice: false, ct);
+
     public Task<StockCountOptions> GetStockCountOptionsAsync(CancellationToken ct = default) =>
         SendAsync<StockCountOptions>(HttpMethod.Get, "api/v1/stock-counts/options", null, authenticated: true, withDevice: false, ct);
 

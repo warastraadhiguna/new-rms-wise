@@ -21,7 +21,8 @@ public sealed record FormFactories(
     Func<FailedSyncViewModel>? FailedSync = null,
     Func<GoodsReceiptViewModel>? GoodsReceipt = null,
     Func<GoodsReceiptListViewModel>? GoodsReceiptList = null,
-    Func<StockCountViewModel>? StockCount = null);
+    Func<StockCountViewModel>? StockCount = null,
+    Func<StockAdjustmentViewModel>? StockAdjustment = null);
 
 /// <summary>
 /// The main window: a menu per group as in RMS 2 (Penjualan, Stok, Laporan: Kartu Stok), shown by permission (sale.create,
@@ -98,7 +99,18 @@ public sealed partial class MainViewModel : ObservableObject
     public bool CanTransfer => _session.Has(Permissions.StockTransfer);
 
     /// <summary>Menu "Stok" (and Daftar Mutasi Lokasi): stock.view or stock.transfer.</summary>
-    public bool ShowStockMenu => CanViewStock || CanTransfer || CanReceiveGoods || CanCountStock;
+    public bool ShowStockMenu => CanViewStock || CanTransfer || CanReceiveGoods || CanCountStock || CanAdjustStock;
+
+    /// <summary>Penyesuaian Stok (stock.adjust).</summary>
+    public bool CanAdjustStock => _session.Has(Permissions.StockAdjust) && _forms.StockAdjustment is not null;
+
+    /// <summary>Menu Stok → Penyesuaian Stok (one tab).</summary>
+    [RelayCommand]
+    private void OpenStockAdjustment()
+    {
+        if (CanAdjustStock)
+            Show(Tabs.OfType<StockAdjustmentViewModel>().FirstOrDefault() ?? _forms.StockAdjustment!());
+    }
 
     /// <summary>Stok Opname (stock.count).</summary>
     public bool CanCountStock => _session.Has(Permissions.StockCount) && _forms.StockCount is not null;

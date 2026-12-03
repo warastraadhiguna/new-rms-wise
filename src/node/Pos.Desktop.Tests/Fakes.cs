@@ -390,6 +390,35 @@ public sealed class FakeNodeApi : INodeApi
     public List<Guid?> PreviewTargets { get; } = [];
     public List<CreateLocationTransferRequest> TransferRequests { get; } = [];
 
+    // ---- Penyesuaian Stok -------------------------------------------------------------------------------
+
+    public StockAdjustmentOptions AdjustmentOptions { get; set; } = new([], [], 10m);
+    public List<CreateStockAdjustmentRequest> AdjustmentRequests { get; } = [];
+
+    /// <summary>Requests without a token above this absolute qty are refused like the Node Service does (null = never).</summary>
+    public decimal? RefuseAdjustmentAbove { get; set; }
+
+    public Task<StockAdjustmentOptions> GetStockAdjustmentOptionsAsync(CancellationToken ct = default)
+    {
+        Calls.Add("adjustment-options");
+        return Task.FromResult(AdjustmentOptions);
+    }
+
+    public Task<StockAdjustmentInfo> CreateStockAdjustmentAsync(CreateStockAdjustmentRequest request, CancellationToken ct = default)
+    {
+        Calls.Add($"create-adjustment:{request.ApprovalToken}");
+        AdjustmentRequests.Add(request);
+        if (RefuseAdjustmentAbove is { } limit && request.ApprovalToken is null && request.Lines.Any(l => Math.Abs(l.Qty) > limit))
+            return Task.FromException<StockAdjustmentInfo>(new NodeApiException("Penyesuaian di atas batas qty perlu password supervisor.", "adjust_approval_required", 403));
+        var location = AdjustmentOptions.Locations.Single(l => l.Id == request.LocationId);
+        var reason = AdjustmentOptions.Reasons.Single(r => r.Id == request.ReasonId);
+        return Task.FromResult(new StockAdjustmentInfo(request.Id, $"TK01-PS-202612-{AdjustmentRequests.Count:D6}", location.Code, reason.Name,
+            request.Notes, DateTime.UtcNow, "Asia/Jakarta", "Admin Toko", request.ApprovalToken is null ? null : "Supervisor", null,
+            request.Lines.Select(l => { var p = Catalog.Single(c => c.ProductUnitId == l.ProductUnitId);
+                return new StockAdjustmentLine(p.Sku, p.Name, p.UnitCode, l.Qty, "PCS", l.Qty * p.Conversion, l.ExpiryDate); }).ToList(),
+            new ReceiptText("TOKO DEV", null, null, null, null, null)));
+    }
+
     // ---- Stok Opname ------------------------------------------------------------------------------------
 
     public StockCountOptions CountOptions { get; set; } = new([], [], Blind: true);

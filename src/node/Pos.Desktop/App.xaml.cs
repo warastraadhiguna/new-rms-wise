@@ -81,7 +81,9 @@ public partial class App : Application
             GoodsReceipt: () => new GoodsReceiptViewModel(sp.GetRequiredService<INodeApi>(), sp.GetRequiredService<IDialogService>(),
                 sp.GetRequiredService<ReceiptService>()),
             GoodsReceiptList: () => new GoodsReceiptListViewModel(sp.GetRequiredService<INodeApi>(), sp.GetRequiredService<ReceiptService>()),
-            StockCount: () => new StockCountViewModel(sp.GetRequiredService<INodeApi>(), sp.GetRequiredService<IDialogService>())),
+            StockCount: () => new StockCountViewModel(sp.GetRequiredService<INodeApi>(), sp.GetRequiredService<IDialogService>()),
+            StockAdjustment: () => new StockAdjustmentViewModel(sp.GetRequiredService<INodeApi>(), sp.GetRequiredService<IDialogService>(),
+                sp.GetRequiredService<ReceiptService>())),
             sp.GetRequiredService<IDialogService>(), sp.GetRequiredService<INavigator>(),
             new SyncStatusViewModel(sp.GetRequiredService<INodeApi>())));
         services.AddTransient<LoginWindow>();

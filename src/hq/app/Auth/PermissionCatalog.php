@@ -46,6 +46,8 @@ final class PermissionCatalog
                 ['name' => 'goods.receive', 'label' => 'Terima barang dari supplier (PO dari pusat)'],
                 ['name' => 'stock.count', 'label' => 'Stok opname: menghitung stok dan mengajukan ke pusat'],
                 ['name' => 'stock.count.approve', 'label' => 'Menyetujui atau menolak stok opname (pusat)'],
+                ['name' => 'stock.adjust', 'label' => 'Penyesuaian stok manual (hilang, rusak, dibuang, kedaluwarsa)'],
+                ['name' => 'stock.adjust.approve', 'label' => 'Menyetujui penyesuaian stok di atas batas (supervisor)'],
             ]],
             ['group' => 'Pembelian', 'items' => [
                 ['name' => 'purchase.view', 'label' => 'Melihat PO, penerimaan, faktur, dan hutang'],

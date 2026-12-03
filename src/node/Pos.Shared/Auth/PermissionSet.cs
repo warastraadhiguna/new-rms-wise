@@ -46,8 +46,14 @@ public static class Permissions
     /// <summary>Stok Opname: count stock in sessions and submit them to HQ.</summary>
     public const string StockCount = "stock.count";
 
+    /// <summary>Penyesuaian Stok manual (hilang, rusak, dibuang, kedaluwarsa).</summary>
+    public const string StockAdjust = "stock.adjust";
+
+    /// <summary>Supervisor: approve a Penyesuaian Stok above setting stock.adjust_approval_qty (or make one without asking).</summary>
+    public const string StockAdjustApprove = "stock.adjust.approve";
+
     /// <summary>Actions a supervisor can approve with a PIN.</summary>
-    public static IReadOnlyList<string> ApprovalActions { get; } = [SaleLineDelete, SaleDiscountOverride, SaleVoid, SaleReturnLate];
+    public static IReadOnlyList<string> ApprovalActions { get; } = [SaleLineDelete, SaleDiscountOverride, SaleVoid, SaleReturnLate, StockAdjustApprove];
 }
 
 /// <summary>

@@ -54,6 +54,7 @@ builder.Services.AddSingleton<LocationTransferService>();
 builder.Services.AddSingleton<GoodsReceiptService>();
 builder.Services.AddSingleton<StockCountService>();
 builder.Services.AddSingleton<StockCountAdjuster>();
+builder.Services.AddSingleton<StockAdjustmentService>();
 builder.Services.AddHostedService<StockIntegrityWorker>();
 builder.Services.AddPosAuth();
 builder.Services.AddSingleton<ShiftService>();

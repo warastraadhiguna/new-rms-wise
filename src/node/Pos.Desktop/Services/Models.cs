@@ -307,6 +307,27 @@ public sealed record GoodsReceiptSummary(
     Guid Id, string Number, DateTime ReceivedAt, string? PurchaseOrderNumber, string? SupplierName, string? SupplierDocNo,
     string CreatedByName, int LineCount, decimal DamagedBaseQty, string TimeZone);
 
+// ---- Penyesuaian Stok (stock.adjust) ------------------------------------------------------------------------
+
+public sealed record AdjustmentOption(Guid Id, string Code, string Name)
+{
+    public string Display => Code.Length == 0 ? Name : $"{Code} - {Name}";
+}
+
+/// <param name="ApprovalLimit">A line above this absolute base qty needs a supervisor (0 = never).</param>
+public sealed record StockAdjustmentOptions(IReadOnlyList<AdjustmentOption> Locations, IReadOnlyList<AdjustmentOption> Reasons, decimal ApprovalLimit);
+
+public sealed record AdjustmentLineRequest(Guid ProductUnitId, decimal Qty, DateOnly? ExpiryDate);
+
+public sealed record CreateStockAdjustmentRequest(
+    Guid Id, Guid LocationId, Guid ReasonId, string? Notes, IReadOnlyList<AdjustmentLineRequest> Lines, string? ApprovalToken = null);
+
+public sealed record StockAdjustmentLine(string Sku, string Name, string? UnitCode, decimal? Qty, string BaseUnitCode, decimal BaseQty, DateOnly? ExpiryDate);
+
+public sealed record StockAdjustmentInfo(
+    Guid Id, string Number, string LocationCode, string ReasonName, string? Notes, DateTime AdjustedAt, string TimeZone, string CreatedByName,
+    string? ApprovedByName, string? StockCountNumber, IReadOnlyList<StockAdjustmentLine> Lines, ReceiptText? Receipt);
+
 // ---- Stok Opname (stock.count) ------------------------------------------------------------------------------
 
 public sealed record StockCountOption(Guid Id, string Code, string Name)
@@ -415,6 +436,12 @@ public interface INodeApi
 
     /// <summary>Kartu Stok: branch dates from..to inclusive, one page of ledger rows.</summary>
     Task<StockCard> GetStockCardAsync(Guid productId, Guid? locationId, DateOnly from, DateOnly to, int offset, int limit, CancellationToken ct = default);
+
+    /// <summary>Penyesuaian Stok: locations, ADJUSTMENT reasons and the approval limit.</summary>
+    Task<StockAdjustmentOptions> GetStockAdjustmentOptionsAsync(CancellationToken ct = default);
+
+    /// <exception cref="NodeApiException">Code adjust_approval_required: ask a supervisor and send again with the token.</exception>
+    Task<StockAdjustmentInfo> CreateStockAdjustmentAsync(CreateStockAdjustmentRequest request, CancellationToken ct = default);
 
     /// <summary>Stok Opname: locations, categories and the blind-count setting.</summary>
     Task<StockCountOptions> GetStockCountOptionsAsync(CancellationToken ct = default);

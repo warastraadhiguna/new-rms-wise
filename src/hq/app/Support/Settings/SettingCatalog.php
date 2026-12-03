@@ -58,6 +58,8 @@ final class SettingCatalog
                     help: 'Tidak = PPN faktur pembelian masuk ke HPP barang. Ya = PPN dicatat sebagai pajak masukan, tidak masuk HPP.'),
             ]],
             ['key' => 'stock', 'label' => 'Stok', 'items' => [
+                self::item('stock.adjust_approval_qty', 'Batas qty penyesuaian tanpa supervisor', self::DECIMAL, min: 0, max: 1000000, default: '10',
+                    help: 'Penyesuaian stok manual dengan qty (satuan dasar) per barang di atas angka ini wajib password supervisor. 0 = tidak perlu.'),
                 self::item('stock.count_blind', 'Blind count saat stok opname', self::BOOLEAN, default: true,
                     help: 'Petugas opname tidak melihat stok sistem saat menghitung.'),
                 self::item('stock.expiry_warning_days', 'Batas hari peringatan expired', self::INTEGER, min: 0, max: 365, default: 30,

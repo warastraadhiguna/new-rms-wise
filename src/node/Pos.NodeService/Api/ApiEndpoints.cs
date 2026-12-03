@@ -222,6 +222,21 @@ public static class ApiEndpoints
             .AddEndpointFilter<NodeInitializedFilter>();
         counts.MapGet("/{countId:guid}/sheet", (Guid countId, StockCountService service, CancellationToken ct) => service.SheetAsync(countId, ct));
 
+        // Penyesuaian Stok (stock.adjust): manual adjustments; above the limit stock.adjust.approve or a supervisor token.
+        var adjustments = api.MapGroup("/stock-adjustments").RequireAuthorization(Permissions.StockAdjust);
+        adjustments.MapGet("/options", (StockAdjustmentService service, CancellationToken ct) => service.OptionsAsync(ct));
+        adjustments.MapPost("", async (CreateStockAdjustmentRequest request, StockAdjustmentService service, ClaimsPrincipal user, CancellationToken ct) =>
+                Results.Ok(await service.CreateAsync(request, user.UserId(), user.HasPermission(Permissions.StockAdjustApprove), ct)))
+            .AddEndpointFilter<NodeInitializedFilter>();
+        adjustments.MapGet("", async (DateOnly? from, DateOnly? to, StockAdjustmentService service, NodeIdentity nodeIdentity, TimeProvider clock,
+                CancellationToken ct) =>
+            {
+                var today = BranchClock.Today(clock.GetUtcNow().UtcDateTime, (await nodeIdentity.GetAsync(ct)).TimeZone);
+                return await service.ListAsync(from ?? new DateOnly(today.Year, today.Month, 1), to ?? today, ct);
+            });
+        adjustments.MapGet("/{adjustmentId:guid}", (Guid adjustmentId, StockAdjustmentService service, CancellationToken ct) =>
+            service.GetAsync(adjustmentId, ct));
+
         // Stock integrity (admin). The nightly check never repairs; a person reviews and then rebuilds.
         var stockAdmin = api.MapGroup("/admin/stock").RequireAuthorization(Permissions.StockRebuild);
         stockAdmin.MapPost("/integrity-check", (StockIntegrityService service, CancellationToken ct) => service.CheckAsync(ct));

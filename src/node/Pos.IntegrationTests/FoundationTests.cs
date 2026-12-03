@@ -145,7 +145,7 @@ public class FoundationTests(DatabaseFixture db)
         Assert.True(await connection.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM prices") >= 5);
 
         // opening stock came from an ADJUSTMENT document with ledger rows and an outbox row
-        var adjustmentId = await connection.ExecuteScalarAsync<Guid>("SELECT id FROM stock_adjustments WHERE node_id = @NodeId ORDER BY number LIMIT 1", new { db.NodeId });
+        var adjustmentId = await connection.ExecuteScalarAsync<Guid>("SELECT id FROM stock_adjustments WHERE node_id = @NodeId AND notes = 'Dev seed opening stock' LIMIT 1", new { db.NodeId });
         Assert.True(await connection.ExecuteScalarAsync<int>(
             "SELECT COUNT(*) FROM stock_ledger WHERE doc_type = 'ADJUSTMENT' AND doc_id = @adjustmentId", new { adjustmentId }) >= 5);
         Assert.Equal(1, await connection.ExecuteScalarAsync<int>(

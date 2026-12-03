@@ -180,6 +180,34 @@ public sealed class ReceiptService(
         }
     }
 
+    /// <summary>"Bukti Penyesuaian Stok" to the receipt printer; on screen without a printer. Never throws.</summary>
+    public ReceiptPrintResult PrintStockAdjustment(StockAdjustmentInfo adjustment, bool reprint = false)
+    {
+        ArgumentNullException.ThrowIfNull(adjustment);
+        var lines = StockAdjustmentFormatter.Format(new StockAdjustmentSlipData(
+            adjustment.Receipt?.HeaderLines ?? [], adjustment.Number, BranchTime.ToLocal(adjustment.AdjustedAt, adjustment.TimeZone),
+            adjustment.LocationCode, adjustment.ReasonName, adjustment.Notes ?? "", adjustment.CreatedByName, adjustment.ApprovedByName,
+            adjustment.Lines.Select(l => new StockAdjustmentSlipItem(l.Sku, l.Name, l.Qty ?? l.BaseQty, l.UnitCode ?? l.BaseUnitCode, l.ExpiryDate)).ToList()),
+            settings.Width, reprint);
+        if (string.IsNullOrWhiteSpace(settings.PrinterName))
+        {
+            const string message = "Printer struk belum diatur (printer_name di settings.json). Bukti penyesuaian ditampilkan di layar.";
+            dialogs.ShowReceiptPreview(message, lines);
+            return new ReceiptPrintResult(false, adjustment.Number, message);
+        }
+        try
+        {
+            printer.PrintRaw(settings.PrinterName, EscPos.Receipt(lines, openDrawer: false), $"Penyesuaian {adjustment.Number}");
+            return new ReceiptPrintResult(true, adjustment.Number, null);
+        }
+        catch (PrinterException ex)
+        {
+            var message = $"Gagal mencetak ke printer \"{settings.PrinterName}\": {ex.Message} Bukti ditampilkan di layar; penyesuaian tetap tersimpan.";
+            dialogs.ShowReceiptPreview(message, lines);
+            return new ReceiptPrintResult(false, adjustment.Number, message);
+        }
+    }
+
     public static GoodsReceiptSlipData ToGoodsReceiptSlip(GoodsReceiptInfo receipt)
     {
         ArgumentNullException.ThrowIfNull(receipt);

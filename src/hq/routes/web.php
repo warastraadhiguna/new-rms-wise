@@ -19,6 +19,7 @@ use App\Http\Controllers\Settings\ReasonController;
 use App\Http\Controllers\Settings\RoleController;
 use App\Http\Controllers\Settings\SettingController;
 use App\Http\Controllers\Settings\UserController;
+use App\Http\Controllers\StockAdjustmentController;
 use App\Http\Controllers\StockController;
 use App\Http\Controllers\StockCountController;
 use App\Http\Controllers\SyncRejectionController;
@@ -142,6 +143,7 @@ Route::middleware(['auth', 'hq'])->group(function () {
     Route::prefix('stok')->middleware('permission:stock.view')->group(function () {
         Route::get('/', [StockController::class, 'index'])->name('stok');
         Route::get('kartu', [StockController::class, 'card'])->name('stok.card');
+        Route::get('penyesuaian', [StockAdjustmentController::class, 'index'])->name('stok.adjustments');
         Route::post('integrity-check', [StockController::class, 'check']);
     });
 

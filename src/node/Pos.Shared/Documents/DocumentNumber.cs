@@ -8,7 +8,7 @@ public static class DocumentTypes
 {
     public const string Sale = "SL";
     public const string CashierShift = "SH";
-    public const string StockAdjustment = "ADJ";
+    public const string StockAdjustment = "PS";
     public const string CartCancellation = "BT";
     public const string LocationTransfer = "MT";
     public const string SaleReturn = "RT";
