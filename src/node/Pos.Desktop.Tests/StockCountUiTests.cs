@@ -135,12 +135,12 @@ public class StockCountUiTests
         Assert.DoesNotContain(_api.Calls, c => c.StartsWith("submit-count", StringComparison.Ordinal));
         Assert.Contains("1 barang/expired punya stok sistem tapi belum dihitung", Find<TextBlock>(view, "StatusText").Text);
         var uncounted = Find<DataGrid>(view, "UncountedGrid");
-        Assert.Equal(1, uncounted.Items.Count);
+        Assert.Single(uncounted.Items.Cast<object>());
         Assert.True(Focused(view) is DependencyObject d && (ReferenceEquals(d, uncounted) || uncounted.IsAncestorOf(d)));
 
         PressKey(Focused(view), Key.F4);
         Assert.Contains($"zero:{Samples.AmplopId}", _api.Calls);
-        Assert.Equal(0, uncounted.Items.Count);
+        Assert.Empty(uncounted.Items.Cast<object>());
         Assert.Equal("anggap 0", ((StockCountRow)Find<DataGrid>(view, "LinesGrid").Items[1]).EnteredText);
 
         PressKey(Find<TextBox>(view, "SearchBox"), Key.F6);
@@ -160,7 +160,7 @@ public class StockCountUiTests
 
         // Another PC: the open session is in the list; Enter continues it.
         var sessions = Find<DataGrid>(view, "SessionsGrid");
-        Assert.Equal(1, sessions.Items.Count);
+        Assert.Single(sessions.Items.Cast<object>());
         sessions.SelectedIndex = 0;
         sessions.Focus();
         PressKey(sessions, Key.Enter);

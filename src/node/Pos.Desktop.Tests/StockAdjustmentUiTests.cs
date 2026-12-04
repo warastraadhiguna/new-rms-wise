@@ -73,7 +73,7 @@ public class StockAdjustmentUiTests
         Assert.Equal([-3m, 2m], request.Lines.Select(l => l.Qty));
         Assert.Contains("Penyesuaian TK01-PS-202612-000001", Assert.Single(_printer.Jobs).Document);
         Assert.Contains("TK01-PS-202612-000001 tersimpan", Find<TextBlock>(view, "InfoText").Text);
-        Assert.Equal(0, grid.Items.Count);
+        Assert.Empty(grid.Items.Cast<object>());
     });
 
     [Fact]

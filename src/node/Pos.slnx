@@ -3,6 +3,8 @@
   <Project Path="Pos.Desktop/Pos.Desktop.csproj" />
   <Project Path="Pos.IntegrationTests/Pos.IntegrationTests.csproj" />
   <Project Path="Pos.NodeService/Pos.NodeService.csproj" />
+  <Project Path="Pos.Rms2Export.Tests/Pos.Rms2Export.Tests.csproj" />
+  <Project Path="Pos.Rms2Export/Pos.Rms2Export.csproj" />
   <Project Path="Pos.Shared/Pos.Shared.csproj" />
   <Project Path="Pos.Tests/Pos.Tests.csproj" />
 </Solution>

@@ -181,7 +181,7 @@ public class GoodsReceiptUiTests
         scan.Focus();
         view.InputBindings.OfType<KeyBinding>().Single(b => b.Key == Key.Delete && b.Modifiers == ModifierKeys.Shift).Command.Execute(null);
         DoEvents();
-        Assert.Equal(1, grid.Items.Count);
+        Assert.Single(grid.Items.Cast<object>());
         Assert.Equal("2", ((ReceiptEntryItem)grid.Items[0]).GoodText);
 
         _api.NextGoodsReceiptFailure = new NodeApiException("Node Service tidak dapat dihubungi.", "node_unreachable", null);
@@ -286,7 +286,7 @@ public class GoodsReceiptUiTests
             vm.Initialization.GetAwaiter().GetResult();
             DoEvents();
             var rows = Find<DataGrid>(view, "RowsGrid");
-            Assert.Equal(1, rows.Items.Count);
+            Assert.Single(rows.Items.Cast<object>());
             var row = (GoodsReceiptListRow)rows.Items[0];
             Assert.Equal(("03/12/2026 09:00", "Ada rusak"), (row.TimeText, row.DamagedText));
             Assert.Contains("goods-receipts:2026-12-01:2026-12-03:", _api.Calls);
