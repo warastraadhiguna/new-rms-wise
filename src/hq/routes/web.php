@@ -16,6 +16,7 @@ use App\Http\Controllers\Purchasing\PurchaseOrderController;
 use App\Http\Controllers\Settings\ExpenseTypeController;
 use App\Http\Controllers\Settings\PaymentMethodController;
 use App\Http\Controllers\Settings\ReasonController;
+use App\Http\Controllers\Settings\Rms2ImportController;
 use App\Http\Controllers\Settings\RoleController;
 use App\Http\Controllers\Settings\SettingController;
 use App\Http\Controllers\Settings\UserController;
@@ -126,6 +127,12 @@ Route::middleware(['auth', 'hq'])->group(function () {
             Route::delete('reasons/{id}', [ReasonController::class, 'destroy']);
 
             Route::get('expense-types', [ExpenseTypeController::class, 'index'])->name('pengaturan.expense-types');
+
+            Route::middleware('permission:master.edit')->group(function () {
+                Route::get('import-rms2', [Rms2ImportController::class, 'index'])->name('pengaturan.import-rms2');
+                Route::post('import-rms2', [Rms2ImportController::class, 'upload']);
+                Route::post('import-rms2/{id}/import', [Rms2ImportController::class, 'import'])->whereNumber('id');
+            });
             Route::post('expense-types', [ExpenseTypeController::class, 'store']);
             Route::put('expense-types/{id}', [ExpenseTypeController::class, 'update']);
             Route::delete('expense-types/{id}', [ExpenseTypeController::class, 'destroy']);

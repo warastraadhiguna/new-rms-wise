@@ -121,10 +121,26 @@ public class Rms2ExportDatabaseTests
             Assert.Equal(5, products.RootElement.GetArrayLength());
             using var costs = JsonDocument.Parse(zip.GetEntry("purchase_costs.json")!.Open());
             Assert.Contains(costs.RootElement.EnumerateArray(), c => c.GetProperty("cost").GetString() == "2900.0000");
+            zip.Dispose();
+
+            // docs/fixtures/rms2-sample.zip: this package as HQ's importer test reads it (POS_UPDATE_FIXTURES=1 refreshes it).
+            var fixture = Path.Combine(RepoRoot(), "docs", "fixtures", "rms2-sample.zip");
+            if (Environment.GetEnvironmentVariable("POS_UPDATE_FIXTURES") == "1" || !File.Exists(fixture))
+                File.Copy(path, fixture, overwrite: true);
         }
         finally
         {
             File.Delete(path);
         }
+    }
+
+    private static string RepoRoot()
+    {
+        for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
+        {
+            if (Directory.Exists(Path.Combine(dir.FullName, "database", "migrations")))
+                return dir.FullName;
+        }
+        throw new DirectoryNotFoundException("Repository root not found.");
     }
 }

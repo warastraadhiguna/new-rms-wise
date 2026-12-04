@@ -2,6 +2,7 @@ import { Head, Link, usePage } from '@inertiajs/react';
 import type { LucideIcon } from 'lucide-react';
 import {
     CreditCard,
+    DatabaseZap,
     MessageSquareText,
     Receipt,
     ShieldCheck,
@@ -77,6 +78,14 @@ export const settingsSections: Section[] = [
         href: '/sinkron/gagal',
         icon: TriangleAlert,
         permission: 'sync.manage',
+    },
+    {
+        title: 'Import RMS 2',
+        description:
+            'Pindahkan barang, satuan, harga, pelanggan, supplier, dan pengaturan dari RMS 2 (dry run dulu).',
+        href: '/pengaturan/import-rms2',
+        icon: DatabaseZap,
+        permission: 'master.edit',
     },
 ];
 

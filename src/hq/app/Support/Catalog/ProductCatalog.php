@@ -4,6 +4,7 @@ namespace App\Support\Catalog;
 
 use App\Support\Decimal;
 use App\Support\MasterData\MasterDataWriter;
+use App\Support\MasterData\WriteContext;
 use App\Support\Settings;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
@@ -181,7 +182,8 @@ final class ProductCatalog
      * A new price row (never an update): price >= 0, min_qty > 0, from the start of the given branch-local day.
      * Branch prices only while pricing.uniform is false.
      */
-    public static function addPrice(MasterDataWriter $writer, string $productUnitId, string $price, string $minQty, string $effectiveDate, ?string $branchId): string
+    public static function addPrice(MasterDataWriter $writer, string $productUnitId, string $price, string $minQty, string $effectiveDate, ?string $branchId,
+        ?string $createdBy = null, ?WriteContext $context = null): string
     {
         if ($branchId !== null && Settings::pricingUniform()) {
             throw ValidationException::withMessages(['branch_id' => 'Harga per cabang tidak dipakai: setting harga seragam (pricing.uniform) aktif.']);
@@ -217,8 +219,8 @@ final class ProductCatalog
             'price' => Decimal::toString($price),
             'min_qty' => Decimal::toString($minQty),
             'effective_from' => $effectiveFrom->format('Y-m-d H:i:s.v'),
-            'created_by' => (string) auth()->id(),
-        ]);
+            'created_by' => $createdBy ?? (string) auth()->id(),
+        ], $context);
     }
 
     /** Today in the display timezone (default effective date of a new price). */
