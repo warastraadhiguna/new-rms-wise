@@ -16,6 +16,37 @@ public class StockCountRulesTests
     }
 
     [Theory]
+    [InlineData("REGULAR", "FULL", true, true)]                 // ordinary counts: any location, any time
+    [InlineData("REGULAR", "PARTIAL", true, false)]
+    [InlineData("OPENING", "FULL", false, false)]
+    public void Valid_new_sessions_pass(string kind, string scope, bool history, bool pending) =>
+        StockCountRules.CheckNew(kind, scope, history, pending);
+
+    [Theory]
+    [InlineData("", "FULL", false, false, "invalid_kind")]
+    [InlineData("opening", "FULL", false, false, "invalid_kind")]
+    [InlineData("REGULAR", "ALL", false, false, "invalid_scope")]
+    [InlineData("OPENING", "PARTIAL", false, false, "opening_scope")]
+    [InlineData("OPENING", "FULL", true, false, "location_has_stock_history")]
+    [InlineData("OPENING", "FULL", false, true, "opening_pending")]
+    [InlineData("OPENING", "FULL", true, true, "location_has_stock_history")]
+    public void Stok_awal_is_full_scope_only_for_a_location_without_stock_history(string kind, string scope, bool history, bool pending, string code)
+    {
+        var ex = Assert.Throws<StockCountException>(() => StockCountRules.CheckNew(kind, scope, history, pending));
+        Assert.Equal(code, ex.Code);
+    }
+
+    [Fact]
+    public void Stok_awal_is_never_blind_and_adjusts_with_the_opening_reason()
+    {
+        Assert.False(StockCountRules.IsBlind(StockCountRules.Opening, blindSetting: true));
+        Assert.True(StockCountRules.IsBlind(StockCountRules.Regular, blindSetting: true));
+        Assert.False(StockCountRules.IsBlind(StockCountRules.Regular, blindSetting: false));
+        Assert.Equal(ReasonCodes.Opening, StockCountRules.AdjustmentReason(StockCountRules.Opening));
+        Assert.Equal(ReasonCodes.StockCount, StockCountRules.AdjustmentReason(StockCountRules.Regular));
+    }
+
+    [Theory]
     [InlineData(-1, true)]
     [InlineData(1.5, false)]
     public void Negative_and_fractions_of_whole_units_are_refused(double qty, bool allowDecimal)

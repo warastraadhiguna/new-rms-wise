@@ -53,6 +53,30 @@ it('shows the difference with its value at the last purchase invoice price, and 
         ->has('counts.data', 1)->where('counts.data.0.diff_count', 1));
 });
 
+it('values a Stok Awal count at the opening cost from RMS 2, not at the last invoice price', function () {
+    $approver = makeUser(['hq.access', 'stock.view', 'stock.count.approve']);
+    $this->actingAs(User::findOrFail($approver->id));
+    $node = syncNode();
+    $a = syncProduct();
+    $b = syncProduct();
+    static $outbox = 500;
+    $doc = stockCountDoc($node, $approver->id, $a, ++$outbox);
+    $doc['payload']['tables'][0]['rows'][0]['kind'] = 'OPENING';
+    $doc['payload']['tables'][1]['rows'][0] = array_merge($doc['payload']['tables'][1]['rows'][0], ['system_qty' => '0.0000', 'counted_qty' => '12.0000']);
+    $doc['payload']['tables'][1]['rows'][] = ['id' => id7(), 'stock_count_id' => $doc['doc_id'], 'product_id' => $b[0], 'product_unit_id' => $b[1],
+        'expiry_date' => null, 'system_qty' => '0.0000', 'counted_qty' => '3.0000', 'entered_qty' => '3.0000', 'is_zeroed' => 0,
+        'counted_at' => '2026-12-03 02:10:00.000', 'counted_by' => $approver->id];
+    expect(push($node, [$doc])->json('results.0.status'))->toBe('accepted');
+    DB::table('opening_costs')->insert(['product_id' => $a[0], 'base_unit_cost' => '2900.0000', 'source' => 'RMS2', 'source_detail' => 'WEIGHTED',
+        'imported_at' => '2026-12-04 00:00:00.000']);
+
+    // 12 x 2900 = 34800; product b has no opening cost.
+    $this->get("/stok/opname/{$doc['doc_id']}")->assertInertia(fn (Assert $p) => $p->component('stock/count')
+        ->where('count.kind', 'OPENING')->where('cost_source', 'OPENING')->where('total_value', '34800.0000')->where('unpriced', 1)
+        ->where('lines', fn ($lines) => collect($lines)->firstWhere('unit_cost', '2900.0000')['diff_value'] === '34800.0000'));
+    $this->get('/stok/opname?node_id='.$node->id)->assertInertia(fn (Assert $p) => $p->where('counts.data.0.kind', 'OPENING'));
+});
+
 it('approves once, rejects only with a note, and the decision reaches that node only', function () {
     $approver = makeUser(['hq.access', 'stock.view', 'stock.count.approve']);
     $this->actingAs(User::findOrFail($approver->id));

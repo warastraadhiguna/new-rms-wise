@@ -31,6 +31,7 @@ type Line = {
 type Count = {
     id: string;
     number: string;
+    kind: string;
     scope: string;
     notes: string | null;
     started_at: string | null;
@@ -50,6 +51,7 @@ type Props = {
     lines: Line[];
     total_value: string;
     unpriced: number;
+    cost_source: 'LAST_INVOICE' | 'OPENING';
     onlyDiff: boolean;
     states: Record<string, string>;
     canDecide: boolean;
@@ -62,18 +64,26 @@ export default function StockCount({
     lines,
     total_value,
     unpriced,
+    cost_source,
     onlyDiff,
     states,
     canDecide,
 }: Props) {
     const form = useForm({ decision: '', notes: '' });
+    const opening = c.kind === 'OPENING';
+    const costLabel =
+        cost_source === 'OPENING'
+            ? 'harga pokok awal dari RMS 2'
+            : 'harga beli faktur terakhir';
     const errors = form.errors as Record<string, string>;
 
     const decide = (decision: 'APPROVED' | 'REJECTED') => (e?: FormEvent) => {
         e?.preventDefault();
         const question =
             decision === 'APPROVED'
-                ? `Setujui ${c.number}? Node akan menyesuaikan stok sebesar selisihnya.`
+                ? opening
+                    ? `Setujui ${c.number}? Hasil hitung menjadi saldo awal stok lokasi ${c.location_code}.`
+                    : `Setujui ${c.number}? Node akan menyesuaikan stok sebesar selisihnya.`
                 : `Tolak ${c.number}?`;
         if (!window.confirm(question)) {
             return;
@@ -87,8 +97,8 @@ export default function StockCount({
             <Head title={c.number} />
             <div className="flex flex-col gap-4 p-4">
                 <PageHeader
-                    title={`Stok Opname ${c.number}`}
-                    description={`${c.node_code} - ${c.node_name} · Lokasi ${c.location_code} · ${c.scope === 'FULL' ? 'Penuh' : 'Sebagian'} · diajukan ${c.submitted_at ?? '-'} ${c.submitted_by_name ?? ''}`}
+                    title={`${opening ? 'Stok Awal' : 'Stok Opname'} ${c.number}`}
+                    description={`${c.node_code} - ${c.node_name} · Lokasi ${c.location_code} · ${opening ? 'Stok Awal (saldo awal, cakupan penuh)' : c.scope === 'FULL' ? 'Penuh' : 'Sebagian'} · diajukan ${c.submitted_at ?? '-'} ${c.submitted_by_name ?? ''}`}
                 />
                 <Card>
                     <CardContent className="grid gap-1 pt-6 text-sm">
@@ -101,12 +111,14 @@ export default function StockCount({
                         </div>
                         {c.notes && <div>Keterangan: {c.notes}</div>}
                         <div data-test="total-value">
-                            Perkiraan nilai selisih:{' '}
-                            <b>Rp {formatNumber(total_value)}</b>{' '}
+                            {opening
+                                ? 'Perkiraan nilai stok awal'
+                                : 'Perkiraan nilai selisih'}
+                            : <b>Rp {formatNumber(total_value)}</b>{' '}
                             <span className="text-muted-foreground">
-                                (harga beli faktur terakhir, belum HPP rata-rata
+                                ({costLabel}, belum HPP rata-rata
                                 {unpriced > 0
-                                    ? `; ${unpriced} baris tanpa harga beli`
+                                    ? `; ${unpriced} baris tanpa harga`
                                     : ''}
                                 )
                             </span>
@@ -143,7 +155,9 @@ export default function StockCount({
                                 Selisih
                             </TableHead>
                             <TableHead className="text-right">
-                                Harga Beli Faktur Terakhir
+                                {cost_source === 'OPENING'
+                                    ? 'Harga Pokok Awal (RMS 2)'
+                                    : 'Harga Beli Faktur Terakhir'}
                             </TableHead>
                             <TableHead className="text-right">
                                 Nilai Selisih

@@ -339,14 +339,20 @@ public sealed record StockCountOptions(IReadOnlyList<StockCountOption> Locations
 
 public sealed record StockCountSummary(
     Guid Id, string Number, Guid LocationId, string LocationCode, string Scope, string Status, DateTime StartedAt, DateTime? SubmittedAt,
-    string CreatedByName, int LineCount, string? Notes, string TimeZone, string? Decision = null, string? DecisionNotes = null)
+    string CreatedByName, int LineCount, string? Notes, string TimeZone, string? Decision = null, string? DecisionNotes = null,
+    string Kind = Pos.Shared.Stock.StockCountRules.Regular)
 {
     /// <summary>Menghitung / Menunggu pusat / Disetujui / Ditolak.</summary>
     public string StatusText => StockCountStatus.Text(Status, Decision);
+
+    /// <summary>"Stok Awal" (go-live) or "Opname".</summary>
+    public string KindText => StockCountStatus.KindText(Kind);
 }
 
 public static class StockCountStatus
 {
+    public static string KindText(string kind) => kind == Pos.Shared.Stock.StockCountRules.Opening ? "Stok Awal" : "Opname";
+
     public static string Text(string status, string? decision) => (status, decision) switch
     {
         ("COUNTING", _) => "Menghitung",
@@ -364,7 +370,7 @@ public sealed record StockCountLine(
 public sealed record StockCountInfo(
     Guid Id, string Number, Guid LocationId, string LocationCode, string Scope, IReadOnlyList<Guid> CategoryIds, string Status,
     DateTime StartedAt, DateTime? SubmittedAt, string? Notes, string CreatedByName, string TimeZone, bool Blind,
-    IReadOnlyList<StockCountLine> Lines, string? Decision = null, string? DecisionNotes = null);
+    IReadOnlyList<StockCountLine> Lines, string? Decision = null, string? DecisionNotes = null, string Kind = Pos.Shared.Stock.StockCountRules.Regular);
 
 /// <summary>A bucket (product + expiry) with system stock nobody counted.</summary>
 public sealed record UncountedProduct(Guid ProductId, string Sku, string Name, DateOnly? ExpiryDate, string BaseUnitCode, decimal? SystemQty)
@@ -374,7 +380,9 @@ public sealed record UncountedProduct(Guid ProductId, string Sku, string Name, D
 
 public sealed record CountSheetRow(string Sku, string Name, string? Category, string BaseUnitCode, bool TrackExpiry);
 
-public sealed record CreateStockCountRequest(Guid Id, Guid LocationId, string Scope, IReadOnlyList<Guid>? CategoryIds, string? Notes);
+/// <param name="Kind">REGULAR or OPENING ("Stok Awal": FULL, only for a location that never had a stock movement).</param>
+public sealed record CreateStockCountRequest(
+    Guid Id, Guid LocationId, string Scope, IReadOnlyList<Guid>? CategoryIds, string? Notes, string Kind = Pos.Shared.Stock.StockCountRules.Regular);
 
 public sealed record CountLineRequest(Guid ProductUnitId, decimal Qty, DateOnly? ExpiryDate, Pos.Shared.Stock.CountMode Mode);
 

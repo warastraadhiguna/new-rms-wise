@@ -150,6 +150,26 @@ public class StockCountUiTests
     });
 
     [Fact]
+    public void Stok_awal_is_a_full_session_that_is_not_blind_and_shows_its_kind() => WithForm((view, vm) =>
+    {
+        var partial = Find<CheckBox>(view, "PartialBox");
+        partial.IsChecked = true;
+        Toggle(Find<CheckBox>(view, "OpeningBox"));
+        DoEvents();
+        Assert.Equal((false, false), (partial.IsChecked, partial.IsEnabled));       // Stok Awal is always the whole location
+
+        NewSession(view);
+        Assert.Contains("create-count:FULL::OPENING", _api.Calls);
+        var header = Find<TextBlock>(view, "CountText").Text;
+        Assert.Contains("STOK AWAL", header);
+        Assert.DoesNotContain("blind", header);
+        Assert.False(Find<CheckBox>(view, "OpeningBox").IsChecked);                 // the next session is ordinary again
+        Assert.True(partial.IsEnabled);
+        var session = (StockCountSummary)Assert.Single(Find<DataGrid>(view, "SessionsGrid").Items.Cast<object>());
+        Assert.Equal("Stok Awal", session.KindText);
+    });
+
+    [Fact]
     public void A_partial_session_by_category_and_continuing_an_open_session() => WithForm((view, vm) =>
     {
         Find<CheckBox>(view, "PartialBox").IsChecked = true;

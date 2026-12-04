@@ -70,6 +70,11 @@ public sealed partial class StockCountViewModel : FormTab
     [ObservableProperty] private StockCountSummary? _selectedSession;
     [ObservableProperty] private StockCountOption? _newLocation;
     [ObservableProperty] private bool _newPartial;
+
+    /// <summary>"Stok Awal" (go-live): always the whole location (no Sebagian), never blind.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanChoosePartial))]
+    private bool _newOpening;
     [ObservableProperty] private StockCountOption? _newCategory;
     [ObservableProperty] private string _newNotes = "";
 
@@ -88,16 +93,25 @@ public sealed partial class StockCountViewModel : FormTab
 
     public bool HasCount => Current is not null;
 
+    /// <summary>Sebagian is not possible for a Stok Awal session.</summary>
+    public bool CanChoosePartial => !NewOpening;
+
     /// <summary>Scanning only while the session is still being counted.</summary>
     public bool CanCount => Current?.Status == "COUNTING";
 
     public bool IsBlind => Current?.Blind ?? true;
 
     public string CountText => Current is { } c
-        ? $"{c.Number} · Lokasi {c.LocationCode} · {(c.Scope == StockCountRules.Full ? "PENUH" : "SEBAGIAN")} · {StockCountStatus.Text(c.Status, c.Decision)}"
+        ? $"{c.Number} · {(c.Kind == StockCountRules.Opening ? "STOK AWAL · " : "")}Lokasi {c.LocationCode} · {(c.Scope == StockCountRules.Full ? "PENUH" : "SEBAGIAN")} · {StockCountStatus.Text(c.Status, c.Decision)}"
           + (c.DecisionNotes is { Length: > 0 } n ? $" · Catatan pusat: {n}" : "")
           + (c.Blind ? " · blind count" : "")
         : "Pilih sesi opname atau buat sesi baru [F2]";
+
+    partial void OnNewOpeningChanged(bool value)
+    {
+        if (value)
+            NewPartial = false;
+    }
 
     partial void OnSearchTextChanged(string value)
     {
@@ -146,8 +160,10 @@ public sealed partial class StockCountViewModel : FormTab
         {
             var count = await _api.CreateStockCountAsync(new CreateStockCountRequest(Guid.CreateVersion7(), NewLocation.Id,
                 NewPartial ? StockCountRules.Partial : StockCountRules.Full,
-                NewPartial && NewCategory is { } cat ? [cat.Id] : null, string.IsNullOrWhiteSpace(NewNotes) ? null : NewNotes.Trim()));
+                NewPartial && NewCategory is { } cat ? [cat.Id] : null, string.IsNullOrWhiteSpace(NewNotes) ? null : NewNotes.Trim(),
+                NewOpening ? StockCountRules.Opening : StockCountRules.Regular));
             NewNotes = "";
+            NewOpening = false;
             await RefreshSessionsAsync();
             Show(count);
         }

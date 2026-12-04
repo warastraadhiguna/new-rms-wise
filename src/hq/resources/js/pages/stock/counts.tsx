@@ -15,6 +15,7 @@ import type { Paginated } from '@/types/master-data';
 type Count = {
     id: string;
     number: string;
+    kind: string;
     scope: string;
     submitted_at: string | null;
     node_code: string;
@@ -132,7 +133,11 @@ export default function StockCounts({ filters, counts, states, nodes }: Props) {
                                 <TableCell>{c.node_code}</TableCell>
                                 <TableCell>{c.location_code}</TableCell>
                                 <TableCell>
-                                    {c.scope === 'FULL' ? 'Penuh' : 'Sebagian'}
+                                    {c.kind === 'OPENING'
+                                        ? 'Stok Awal'
+                                        : c.scope === 'FULL'
+                                          ? 'Penuh'
+                                          : 'Sebagian'}
                                 </TableCell>
                                 <TableCell>
                                     {c.submitted_at} {c.submitted_by_name ?? ''}

@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text.Json;
 using Dapper;
+using Microsoft.Extensions.DependencyInjection;
 using Pos.IntegrationTests.Infrastructure;
 using Pos.NodeService.Stock;
 using Pos.NodeService.Sync;
@@ -283,6 +284,60 @@ public class StockCountApiTests(DatabaseFixture db) : IAsyncLifetime
         }
         var (_, list) = await _client.GetAsync("/api/v1/stock-counts?status=COUNTING", token);
         Assert.Contains(list.EnumerateArray(), s => s.GetProperty("id").GetGuid() == session && s.GetProperty("line_count").GetInt32() == 1);
+    }
+
+    [DatabaseFact]
+    public async Task Stok_awal_is_full_never_blind_only_for_a_new_location_and_adjusts_with_the_opening_reason_after_approval()
+    {
+        var location = await LocationAsync();
+        var product = await db.CreateSellableProductAsync(1000m);
+        var (userId, token) = await CounterAsync();
+        Task<(HttpStatusCode Status, JsonElement Body)> OpeningAsync(Guid id, Guid at, string scope = "FULL") =>
+            _client.PostAsync("/api/v1/stock-counts", new { Id = id, LocationId = at, Scope = scope, Kind = StockCountRules.Opening }, token);
+
+        var (partial, refused) = await OpeningAsync(Guid.CreateVersion7(), location, "PARTIAL");
+        Assert.Equal((HttpStatusCode.UnprocessableEntity, "opening_scope"), (partial, refused.Str("code")));
+        var used = await LocationAsync();
+        await StockAsync(used, product.ProductId, 1m);
+        var (history, refusedUsed) = await OpeningAsync(Guid.CreateVersion7(), used);
+        Assert.Equal((HttpStatusCode.UnprocessableEntity, "location_has_stock_history"), (history, refusedUsed.Str("code")));
+
+        var session = Guid.CreateVersion7();
+        var (ok, created) = await OpeningAsync(session, location);
+        Assert.Equal(HttpStatusCode.OK, ok);
+        Assert.Equal((StockCountRules.Opening, false), (created.Str("kind"), created.GetProperty("blind").GetBoolean()));   // blind setting ignored
+        var (second, refusedSecond) = await OpeningAsync(Guid.CreateVersion7(), location);
+        Assert.Equal((HttpStatusCode.UnprocessableEntity, "opening_pending"), (second, refusedSecond.Str("code")));
+
+        var (_, sheet) = await _client.GetAsync($"/api/v1/stock-counts/{session}/sheet", token);   // no balances yet: every product
+        var sku = await ScalarAsync<string>("SELECT sku FROM products WHERE id = @ProductId", new { product.ProductId });
+        Assert.Contains(sheet.EnumerateArray(), r => r.Str("sku") == sku);
+
+        var (_, line) = await CountAsync(token, session, product.ProductUnitId, 12m);
+        Assert.Equal((12m, 0m), (line.Dec("counted_qty"), line.Dec("system_qty")));
+        var (submitted, _) = await _client.PostAsync($"/api/v1/stock-counts/{session}/submit", new { }, token);
+        Assert.Equal(HttpStatusCode.OK, submitted);
+
+        // HQ approves (the pulled row), the node adjusts with "Saldo awal".
+        await using (var c = await db.Factory.OpenAsync())
+        {
+            await c.ExecuteAsync(
+                """
+                INSERT INTO stock_count_approvals (id, stock_count_id, decision, decided_by, decided_at, version)
+                VALUES (@id, @session, 'APPROVED', @userId, UTC_TIMESTAMP(3), 0)
+                """, new { id = Guid.CreateVersion7(), session, userId });
+        }
+        using (var scope = _factory.Services.CreateScope())
+            Assert.True(await scope.ServiceProvider.GetRequiredService<StockCountAdjuster>().ApplyApprovedAsync() >= 1);
+        Assert.Equal(ReasonCodes.Opening, await ScalarAsync<string>(
+            "SELECT r.code FROM stock_adjustments a JOIN reasons r ON r.id = a.reason_id WHERE a.stock_count_id = @session", new { session }));
+        Assert.Equal(12m, await ScalarAsync<decimal>(
+            "SELECT base_qty FROM stock_balances WHERE location_id = @location AND product_id = @ProductId", new { location, product.ProductId }));
+        var (_, list) = await _client.GetAsync("/api/v1/stock-counts", token);
+        Assert.Contains(list.EnumerateArray(), s => s.GetProperty("id").GetGuid() == session && s.Str("kind") == StockCountRules.Opening);
+
+        var (again, refusedAgain) = await OpeningAsync(Guid.CreateVersion7(), location);
+        Assert.Equal((HttpStatusCode.UnprocessableEntity, "location_has_stock_history"), (again, refusedAgain.Str("code")));
     }
 
     [DatabaseFact]

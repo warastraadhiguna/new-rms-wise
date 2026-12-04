@@ -31,6 +31,41 @@ public static class StockCountRules
     public const string Full = "FULL";
     public const string Partial = "PARTIAL";
 
+    /// <summary>Ordinary stock count: the difference is adjusted with reason STOCK_COUNT.</summary>
+    public const string Regular = "REGULAR";
+
+    /// <summary>"Stok Awal" (go-live): the opening balance of a location, adjusted with reason OPENING.</summary>
+    public const string Opening = "OPENING";
+
+    /// <summary>
+    /// Checks a new session. Stok Awal: FULL scope only, only for a location that never had a stock movement, and not
+    /// while another Stok Awal of that location is counting, waiting for HQ or approved (only a rejected one can be redone).
+    /// </summary>
+    /// <exception cref="StockCountException"><c>invalid_kind</c>, <c>invalid_scope</c>, <c>opening_scope</c>,
+    /// <c>location_has_stock_history</c>, <c>opening_pending</c>.</exception>
+    public static void CheckNew(string kind, string scope, bool locationHasStockHistory, bool openingPending)
+    {
+        if (kind is not (Regular or Opening))
+            throw new StockCountException("invalid_kind", "Jenis opname harus REGULAR atau OPENING.");
+        if (scope is not (Full or Partial))
+            throw new StockCountException("invalid_scope", "Cakupan harus FULL atau PARTIAL.");
+        if (kind != Opening)
+            return;
+        if (scope != Full)
+            throw new StockCountException("opening_scope", "Stok Awal harus cakupan Penuh (semua barang di lokasi).");
+        if (locationHasStockHistory)
+            throw new StockCountException("location_has_stock_history",
+                "Lokasi ini sudah punya transaksi stok; Stok Awal hanya untuk lokasi yang belum pernah dipakai. Pakai opname biasa.");
+        if (openingPending)
+            throw new StockCountException("opening_pending", "Lokasi ini sudah punya Stok Awal (sedang dihitung, menunggu pusat, atau sudah disetujui).");
+    }
+
+    /// <summary>Stok Awal is never blind (there is no system stock to hide); otherwise the setting decides.</summary>
+    public static bool IsBlind(string kind, bool blindSetting) => kind != Opening && blindSetting;
+
+    /// <summary>The system reason code of the adjustment made after HQ approves the count.</summary>
+    public static string AdjustmentReason(string kind) => kind == Opening ? ReasonCodes.Opening : ReasonCodes.StockCount;
+
     /// <exception cref="StockCountException"><c>invalid_quantity</c>.</exception>
     public static decimal ToBase(decimal qty, decimal conversion, bool allowDecimal, string unitCode)
     {

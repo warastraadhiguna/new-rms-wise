@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text;
 using Pos.Desktop.Services;
+using Pos.Shared.Stock;
 
 namespace Pos.Desktop.Tests;
 
@@ -438,15 +439,17 @@ public sealed class FakeNodeApi : INodeApi
         Calls.Add($"counts:{status}");
         return Task.FromResult<IReadOnlyList<StockCountSummary>>(StockCounts.Values.Where(c => status is null or "" || c.Status == status)
             .Select(c => new StockCountSummary(c.Id, c.Number, c.LocationId, c.LocationCode, c.Scope, c.Status, c.StartedAt, c.SubmittedAt,
-                c.CreatedByName, c.Lines.Count, c.Notes, c.TimeZone, c.Decision, c.DecisionNotes)).ToList());
+                c.CreatedByName, c.Lines.Count, c.Notes, c.TimeZone, c.Decision, c.DecisionNotes, c.Kind)).ToList());
     }
 
     public Task<StockCountInfo> CreateStockCountAsync(CreateStockCountRequest request, CancellationToken ct = default)
     {
-        Calls.Add($"create-count:{request.Scope}:{string.Join(",", request.CategoryIds ?? [])}");
+        Calls.Add($"create-count:{request.Scope}:{string.Join(",", request.CategoryIds ?? [])}"
+            + (request.Kind == StockCountRules.Opening ? ":OPENING" : ""));
         var location = CountOptions.Locations.Single(l => l.Id == request.LocationId);
         var info = new StockCountInfo(request.Id, $"TK01-SO-202612-{StockCounts.Count + 1:D6}", location.Id, location.Code, request.Scope,
-            request.CategoryIds ?? [], "COUNTING", DateTime.UtcNow, null, request.Notes, "Staf Gudang", "Asia/Jakarta", CountOptions.Blind, []);
+            request.CategoryIds ?? [], "COUNTING", DateTime.UtcNow, null, request.Notes, "Staf Gudang", "Asia/Jakarta",
+            StockCountRules.IsBlind(request.Kind, CountOptions.Blind), [], Kind: request.Kind);
         StockCounts[info.Id] = info;
         return Task.FromResult(info);
     }

@@ -46,7 +46,10 @@
             <TextBlock Text="Lokasi" VerticalAlignment="Center" Margin="0,0,6,0" />
             <ComboBox x:Name="LocationBox" Width="180" ItemsSource="{Binding Locations}" DisplayMemberPath="Display"
                       SelectedItem="{Binding NewLocation}" />
-            <CheckBox x:Name="PartialBox" Content="Sebagian, kategori:" IsChecked="{Binding NewPartial}" VerticalAlignment="Center" Margin="12,0,6,0" />
+            <CheckBox x:Name="OpeningBox" Content="Stok Awal" IsChecked="{Binding NewOpening}" VerticalAlignment="Center" Margin="12,0,0,0"
+                      ToolTip="Saldo awal lokasi yang belum pernah punya transaksi stok (pindah dari RMS 2): semua barang, tidak blind" />
+            <CheckBox x:Name="PartialBox" Content="Sebagian, kategori:" IsChecked="{Binding NewPartial}" IsEnabled="{Binding CanChoosePartial}"
+                      VerticalAlignment="Center" Margin="12,0,6,0" />
             <ComboBox x:Name="CategoryBox" Width="180" ItemsSource="{Binding Categories}" DisplayMemberPath="Name"
                       SelectedItem="{Binding NewCategory}" IsEnabled="{Binding NewPartial}" />
             <TextBlock Text="Keterangan" VerticalAlignment="Center" Margin="12,0,6,0" />
@@ -63,6 +66,7 @@
             </DataGrid.InputBindings>
             <DataGrid.Columns>
                 <DataGridTextColumn Header="No Opname" Binding="{Binding Number}" Width="190" />
+                <DataGridTextColumn Header="Jenis" Binding="{Binding KindText}" Width="80" />
                 <DataGridTextColumn Header="Lokasi" Binding="{Binding LocationCode}" Width="100" />
                 <DataGridTextColumn Header="Cakupan" Binding="{Binding Scope}" Width="90" />
                 <DataGridTextColumn Header="Status" Binding="{Binding StatusText}" Width="110" />

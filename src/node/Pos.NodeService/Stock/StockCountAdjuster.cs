@@ -12,14 +12,14 @@ namespace Pos.NodeService.Stock;
 
 /// <summary>
 /// After HQ approves a stock count (stock_count_approvals, pulled with the master data) this node makes its adjustment:
-/// one stock_adjustments row (reason "Selisih stok opname", stock_count_id set) with a line per counted bucket whose
+/// one stock_adjustments row (system reason STOCK_COUNT "Selisih stok opname", or OPENING "Saldo awal" for a Stok Awal
+/// count; stock_count_id set) with a line per counted bucket whose
 /// counted_qty differs from system_qty, adjusted by exactly counted − system (NOT recomputed from today's balance: sales
 /// after a bucket was counted stay sold). Ledger, balances and the outbox row in one transaction. Idempotent: the unique
 /// stock_count_id makes one approval one adjustment, also when two cycles race. A rejection changes nothing.
 /// </summary>
 public sealed class StockCountAdjuster(TransactionRunner runner, NodeIdentity nodeIdentity, TimeProvider clock, ILogger<StockCountAdjuster> logger)
 {
-    public const string OpnameReasonName = "Selisih stok opname";
     public const string Approved = "APPROVED";
 
     /// <returns>How many adjustments were made.</returns>
@@ -63,18 +63,20 @@ public sealed class StockCountAdjuster(TransactionRunner runner, NodeIdentity no
 
     private async Task<bool> AdjustAsync(MySqlConnection c, MySqlTransaction tx, NodeInfo node, Guid countId, Guid decidedBy, CancellationToken ct)
     {
-        var count = await c.QuerySingleAsync<(Guid LocationId, string Number)>(new CommandDefinition(
-            "SELECT location_id, number FROM stock_counts WHERE id = @countId FOR UPDATE", new { countId }, tx, cancellationToken: ct));
+        var count = await c.QuerySingleAsync<(Guid LocationId, string Number, string Kind)>(new CommandDefinition(
+            "SELECT location_id, number, kind FROM stock_counts WHERE id = @countId FOR UPDATE", new { countId }, tx, cancellationToken: ct));
         if (await c.ExecuteScalarAsync<int>(new CommandDefinition(
                 "SELECT COUNT(*) FROM stock_adjustments WHERE stock_count_id = @countId", new { countId }, tx, cancellationToken: ct)) > 0)
             return false;
+        var opening = count.Kind == StockCountRules.Opening;
+        var reasonCode = StockCountRules.AdjustmentReason(count.Kind);
         var reason = await c.ExecuteScalarAsync<Guid?>(new CommandDefinition(
-            "SELECT id FROM reasons WHERE type = 'ADJUSTMENT' AND code = @code AND deleted_at IS NULL LIMIT 1",
-            new { code = ReasonCodes.StockCount }, tx, cancellationToken: ct));
+            "SELECT id FROM reasons WHERE type = 'ADJUSTMENT' AND code = @reasonCode AND deleted_at IS NULL LIMIT 1",
+            new { reasonCode }, tx, cancellationToken: ct));
         if (reason is null)
         {
-            logger.LogWarning("Stock count {Number} is approved but reason '{Reason}' (ADJUSTMENT) is missing; it waits for master data.",
-                count.Number, OpnameReasonName);
+            logger.LogWarning("Stock count {Number} is approved but system reason {Reason} (ADJUSTMENT) is missing; it waits for master data.",
+                count.Number, reasonCode);
             return false;
         }
 
@@ -91,7 +93,7 @@ public sealed class StockCountAdjuster(TransactionRunner runner, NodeIdentity no
             INSERT INTO stock_adjustments (id, node_id, number, location_id, reason_id, stock_count_id, adjusted_at, notes, created_by)
             VALUES (@id, @nodeId, @number, @LocationId, @reason, @countId, @now, @notes, @decidedBy)
             """,
-            new { id, nodeId = node.Id, number, count.LocationId, reason, countId, now, notes = $"Opname {count.Number} disetujui pusat", decidedBy },
+            new { id, nodeId = node.Id, number, count.LocationId, reason, countId, now, notes = $"{(opening ? "Stok Awal" : "Opname")} {count.Number} disetujui pusat", decidedBy },
             tx, cancellationToken: ct));
 
         var movements = new List<(StockDocumentLine, DateOnly?, decimal)>();
