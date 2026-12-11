@@ -21,13 +21,13 @@ public class DesktopSettingsStoreTests : IDisposable
     }
 
     [Fact]
-    public void Missing_file_creates_a_template_and_explains_what_to_fill()
+    public void Missing_file_creates_a_template_and_asks_for_the_server()
     {
         var result = new DesktopSettingsStore(PathName).Load();
 
         Assert.Null(result.Settings);
         Assert.True(File.Exists(PathName));
-        Assert.Contains(PathName, result.Error);
+        Assert.True(result.NeedsServer);                                    // Cari Server Toko instead of an error
         Assert.Contains("node_service_url", File.ReadAllText(PathName));
         Assert.DoesNotContain("device_id", File.ReadAllText(PathName));      // the device is activated, not configured
     }
@@ -84,7 +84,6 @@ public class DesktopSettingsStoreTests : IDisposable
     [Theory]
     [InlineData("""{"node_service_url":"http://localhost:5080","device_id":"01930000-0000-7000-8000-0000000000d1","receipt_width":10}""", "receipt_width")]
     [InlineData("""{"node_service_url":"http://localhost:5080","device_id":"01930000-0000-7000-8000-0000000000d1","receipt_width":"lebar"}""", "receipt_width")]
-    [InlineData("""{"node_service_url":"","device_id":"01930000-0000-7000-8000-0000000000d1"}""", "node_service_url")]
     [InlineData("""{"node_service_url":"bukan url","device_id":"01930000-0000-7000-8000-0000000000d1"}""", "node_service_url")]
     [InlineData("not json", "tidak dapat dibaca")]
     public void Invalid_values_are_explained(string json, string mentioned)

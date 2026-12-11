@@ -227,6 +227,7 @@ public class ActivationUiTests
     {
         // The real HTTP client against a node that already pulled HQ's revocation.
         var server = new FakeServer();
+        server.Reply(HttpStatusCode.OK, """{"status":"ok","version":"1.0.0"}""");                  // /health (version check)
         server.Reply(HttpStatusCode.Forbidden, """{"code":"device_revoked","detail":"Perangkat ini sudah dicabut oleh pusat."}""");
         var store = new MemoryDeviceStore(new DeviceIdentityData(Samples.Credential, null));
         var device = new DeviceState(store);
@@ -235,14 +236,16 @@ public class ActivationUiTests
         var session = new SessionState();
         var api = new NodeApiClient(new HttpClient(server) { BaseAddress = new Uri("http://kasir-server:5080/") }, session,
             new DesktopSettings("http://kasir-server:5080/"), device);
-        var login = ShowOffScreen(new LoginWindow { DataContext = new LoginViewModel(api, session, _navigator) });
+        var login = ShowOffScreen(new LoginWindow { DataContext = new LoginViewModel(api, session, _navigator, "1.0.0") });
+        DoEvents();
         try
         {
             Find<TextBox>(login, "UsernameBox").Text = "kasir1";
             Find<PasswordBox>(login, "PasswordInput").Password = "kasir123";
             Click(Find<Button>(login, "LoginButton"));
 
-            Assert.Equal(Samples.Credential, server.Requests[0].Request.Headers.GetValues("X-Device-Credential").Single());
+            Assert.Equal("/api/v1/auth/login", server.Requests[1].Request.RequestUri!.AbsolutePath);
+            Assert.Equal(Samples.Credential, server.Requests[1].Request.Headers.GetValues("X-Device-Credential").Single());
             Assert.Contains("dicabut oleh pusat", Find<TextBlock>(login, "ErrorText").Text);
             Assert.Equal(1, rejected);
             Assert.Null(store.Data.Credential);                                 // forgotten: it will never work again

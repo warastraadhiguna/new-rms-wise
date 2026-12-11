@@ -9,7 +9,9 @@ namespace Pos.Desktop.Configuration;
 /// <remarks>The PC's identity is not here: it is the device credential from Aktivasi Perangkat (DPAPI, device.dat).</remarks>
 public sealed record DesktopSettings(string NodeServiceUrl, string? PrinterName = null, int ReceiptWidth = 48);
 
-public sealed record DesktopSettingsLoadResult(DesktopSettings? Settings, string? Error);
+/// <param name="NeedsServer">No Node Service address yet (new PC, address left empty in the installer): the app
+/// shows "Cari Server Toko" instead of failing.</param>
+public sealed record DesktopSettingsLoadResult(DesktopSettings? Settings, string? Error, bool NeedsServer = false);
 
 /// <summary>
 /// Per-PC settings in <c>%ProgramData%\PosDesktop\settings.json</c> (never in the repository).
@@ -23,7 +25,7 @@ public sealed class DesktopSettingsStore(string path)
 
     private const string Template = """
         {
-          "node_service_url": "http://localhost:5080",
+          "node_service_url": "",
           "printer_name": "",
           "receipt_width": 48
         }
@@ -37,7 +39,7 @@ public sealed class DesktopSettingsStore(string path)
         {
             Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
             File.WriteAllText(path, Template);
-            return Fail($"File konfigurasi belum diisi. Isi alamat Node Service (node_service_url) di {path}, lalu jalankan ulang aplikasi.");
+            return new DesktopSettingsLoadResult(null, "Alamat server toko belum diatur.", NeedsServer: true);
         }
 
         string? url;
@@ -56,12 +58,33 @@ public sealed class DesktopSettingsStore(string path)
             return Fail($"File konfigurasi {path} tidak dapat dibaca: {ex.Message}");
         }
 
+        if (string.IsNullOrWhiteSpace(url))
+            return new DesktopSettingsLoadResult(null, "Alamat server toko belum diatur.", NeedsServer: true);
         if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https"))
             return Fail($"node_service_url di {path} harus berupa alamat http/https, misalnya http://192.168.1.10:5080.");
 
         var baseUrl = uri.AbsoluteUri.EndsWith('/') ? uri.AbsoluteUri : uri.AbsoluteUri + "/";
         return new DesktopSettingsLoadResult(
             new DesktopSettings(baseUrl, string.IsNullOrWhiteSpace(printer) ? null : printer.Trim(), width), null);
+    }
+
+    /// <summary>Stores the Node Service address chosen in "Cari Server Toko"; other settings in the file are kept.</summary>
+    public void SaveServerUrl(string url)
+    {
+        System.Text.Json.Nodes.JsonObject root;
+        try
+        {
+            root = File.Exists(path) ? System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(path)) as System.Text.Json.Nodes.JsonObject ?? [] : [];
+        }
+        catch (JsonException)
+        {
+            root = [];
+        }
+        root["node_service_url"] = url;
+        root.TryAdd("printer_name", "");
+        root.TryAdd("receipt_width", 48);
+        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
+        File.WriteAllText(path, root.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
     }
 
     private static string? Read(JsonElement root, string name) =>

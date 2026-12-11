@@ -65,7 +65,7 @@ public class ServiceHostingTests
         });
     }
 
-    private static string Script(string name)
+    internal static string Script(string name)
     {
         for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
         {
@@ -88,6 +88,11 @@ public class ServiceHostingTests
         Assert.Contains("-Profile Private -RemoteAddress LocalSubnet", script);
         Assert.DoesNotContain("Public", script.Replace("(never Public)", "", StringComparison.Ordinal), StringComparison.Ordinal);
         Assert.Contains("icacls $path /inheritance:r /grant:r \"*S-1-5-18:(OI)(CI)F\" \"*S-1-5-32-544:(OI)(CI)F\"", script);
+        Assert.Contains("-Protocol UDP -LocalPort $DiscoveryPort", script);              // LAN discovery, same limits
+        Assert.Contains("[int]$DiscoveryPort = " + Pos.Shared.Install.ServerDiscovery.Port, script);
+        Assert.Equal(2, System.Text.RegularExpressions.Regex.Matches(script, "-Profile Private -RemoteAddress LocalSubnet").Count);
+        Assert.Contains("@(\"keys\", \"config\", \"backups\", \"logs\")", script);
+        Assert.Contains("POS Node Service discovery (LAN)", Script("uninstall-service.ps1"));
         Assert.Contains("Remove-NetFirewallRule", Script("uninstall-service.ps1"));
     }
 }

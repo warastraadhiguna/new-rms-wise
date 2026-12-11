@@ -32,6 +32,15 @@ public static class ServiceHosting
 
     public static string BackupsFolder => Path.Combine(DataRoot, "backups");
 
+    /// <summary>Settings written by the installer (outside the program folder, kept on upgrade; SYSTEM and Administrators only).</summary>
+    public static string ConfigFolder => Path.Combine(DataRoot, "config");
+
+    public static string LocalSettingsPath => Path.Combine(ConfigFolder, "appsettings.Local.json");
+
+    /// <summary>Running as administrator (or SYSTEM): allowed to restrict folders.</summary>
+    public static bool IsElevated =>
+        OperatingSystem.IsWindows() && new WindowsPrincipal(WindowsIdentity.GetCurrent()).IsInRole(WindowsBuiltInRole.Administrator);
+
     /// <summary>
     /// Daily log files <c>node-yyyyMMdd.log</c> in <c>Logging:File:Path</c> (default <see cref="LogsFolder"/>), kept
     /// <c>Logging:File:RetainDays</c> (30). <c>Logging:File:Enabled</c> = false switches it off (tests). Levels follow the

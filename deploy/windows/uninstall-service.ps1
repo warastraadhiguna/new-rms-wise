@@ -10,4 +10,5 @@ if ($service) {
     sc.exe delete $name | Out-Null
 }
 Get-NetFirewallRule -DisplayName "POS Node Service (LAN)" -ErrorAction SilentlyContinue | Remove-NetFirewallRule
+Get-NetFirewallRule -DisplayName "POS Node Service discovery (LAN)" -ErrorAction SilentlyContinue | Remove-NetFirewallRule
 Write-Output "PosNodeService removed (data kept in $env:ProgramData\$name)."

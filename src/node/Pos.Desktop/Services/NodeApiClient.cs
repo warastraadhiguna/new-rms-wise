@@ -206,6 +206,20 @@ public sealed class NodeApiClient(HttpClient http, SessionState session, Desktop
             new { Id = id, Reason = reason, TotalAmount = totalAmount, Lines = lines },
             authenticated: true, ct);
 
+    public async Task<string?> GetServerVersionAsync(CancellationToken ct = default)
+    {
+        try
+        {
+            using var response = await http.GetAsync("health", ct);
+            using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync(ct));
+            return doc.RootElement.TryGetProperty("version", out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException)
+        {
+            return null;                                     // unreachable: the login reports it anyway
+        }
+    }
+
     public Task<DeviceActivationStatus> RequestActivationAsync(DeviceActivationRequest request, CancellationToken ct = default) =>
         SendAsync<DeviceActivationStatus>(HttpMethod.Post, "api/v1/device-activations", request, authenticated: false, ct);
 

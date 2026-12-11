@@ -130,6 +130,11 @@ public sealed class FakeNodeApi : INodeApi
 
     public List<FailedOutboxItem> FailedOutbox { get; } = [];
 
+    /// <summary>The Node Service version from /health (default: unknown = no warning).</summary>
+    public string? ServerVersion { get; set; }
+
+    public Task<string?> GetServerVersionAsync(CancellationToken ct = default) => Task.FromResult(ServerVersion);
+
     /// <summary>Aktivasi Perangkat: answers of the node (default: pending).</summary>
     public Func<DeviceActivationRequest, DeviceActivationStatus>? OnRequestActivation { get; set; }
     public Func<Guid, string, DeviceActivationStatus>? OnCheckActivation { get; set; }

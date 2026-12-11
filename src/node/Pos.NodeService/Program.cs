@@ -26,11 +26,22 @@ builder.Logging.AddFileLogging();
 
 // Optional, git-ignored: holds ConnectionStrings:Pos and Node:Code. Placed right after the other JSON
 // files so environment variables and command-line arguments still override it.
+// Installed stores (not Development): the installer writes %ProgramData%\PosNodeService\config\appsettings.Local.json
+// (configure), so an upgrade that replaces the program folder keeps the settings; it wins over the program folder's.
 builder.Configuration.AddJsonFile("appsettings.Local.json", optional: true, reloadOnChange: true);
+var localSources = 1;
+if (!builder.Environment.IsDevelopment())
+{
+    builder.Configuration.AddJsonFile(ServiceHosting.LocalSettingsPath, optional: true, reloadOnChange: false);
+    localSources = 2;
+}
 var sources = builder.Configuration.Sources;
-var localSettings = sources[^1];
-sources.RemoveAt(sources.Count - 1);
-sources.Insert(sources.ToList().FindLastIndex(s => s is JsonConfigurationSource) + 1, localSettings);
+var localSettings = sources.Skip(sources.Count - localSources).ToList();
+for (var i = 0; i < localSources; i++)
+    sources.RemoveAt(sources.Count - 1);
+var insertAt = sources.ToList().FindLastIndex(s => s is JsonConfigurationSource) + 1;
+foreach (var source in localSettings)
+    sources.Insert(insertAt++, source);
 
 builder.Services.ConfigureHttpJsonOptions(o => PosJson.Configure(o.SerializerOptions));
 builder.Services.AddSingleton(TimeProvider.System);
@@ -103,6 +114,9 @@ builder.Services.AddSingleton(sp => sp.GetRequiredService<IConfiguration>().GetS
 builder.Services.AddSingleton<BackupStatus>();
 builder.Services.AddSingleton<BackupService>();
 builder.Services.AddHostedService<BackupWorker>();
+// "Where is the PC Server?" answers for cashier PCs on the LAN (UDP 5081, section Discovery).
+builder.Services.AddSingleton<DiscoveryResponder>();
+builder.Services.AddHostedService(sp => sp.GetRequiredService<DiscoveryResponder>());
 builder.Services.AddSingleton<DevSeeder>(sp => new DevSeeder(
     sp.GetRequiredService<TransactionRunner>(), sp.GetRequiredService<TimeProvider>(),
     sp.GetRequiredService<ILoggerFactory>().CreateLogger("Pos.DevSeed")));
@@ -123,6 +137,35 @@ if (restrictFolders)
         startupLog.LogCritical("Cannot secure the keys folder: {Error}. Run as the service (SYSTEM) or as administrator. Stopping.", ex.Message);
         return 1;
     }
+}
+
+// `Pos.NodeService configure --input <json> [--result <file>] [--test-only]` (installer, PC Server): check MySQL and HQ,
+// then write the machine settings and store the sync token. Needs no configured database.
+if (args.Length > 0 && args[0] == "configure")
+{
+    string? Option(string name) => Array.IndexOf(args, name) is var i and >= 0 && i + 1 < args.Length ? args[i + 1] : null;
+    var inputPath = Option("--input");
+    var resultPath = Option("--result");
+    ConfigureResult outcome;
+    try
+    {
+        if (inputPath is null)
+            throw new ArgumentException("Usage: Pos.NodeService configure --input <json> [--result <file>] [--test-only]");
+        var input = Pos.Shared.Install.StoreServerInput.Parse(await File.ReadAllTextAsync(inputPath));
+        using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(10) };
+        outcome = await new StoreConfigurator(http).RunAsync(input, args.Contains("--test-only"),
+            app.Configuration["Install:SettingsPath"] ?? ServiceHosting.LocalSettingsPath, app.Services.GetRequiredService<SyncTokenStore>(),
+            CancellationToken.None);
+        startupLog.LogInformation("configure {Input}: {Result}", input, outcome.Success ? "ok" : "refused");
+    }
+    catch (Exception ex) when (ex is ArgumentException or IOException or System.Text.Json.JsonException or UnauthorizedAccessException)
+    {
+        outcome = new ConfigureResult([ex.Message], []);
+    }
+    if (resultPath is not null)
+        await File.WriteAllTextAsync(resultPath, outcome.ToText());
+    Console.WriteLine(outcome.ToText());
+    return outcome.Success ? 0 : 1;
 }
 
 // `Pos.NodeService set-sync-token <token>`: store the token from HQ (DPAPI), then exit. Needs no database.

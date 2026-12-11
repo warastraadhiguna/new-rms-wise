@@ -11,10 +11,15 @@
     </Window.InputBindings>
     <Window.Resources>
         <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
+        <infra:VisibleWhenTextConverter x:Key="VisibleWhenText" />
     </Window.Resources>
 
     <StackPanel Margin="24">
         <TextBlock Text="Masuk ke Kasir" FontSize="22" FontWeight="SemiBold" Margin="0,0,0,16" />
+        <Border x:Name="VersionWarningBox" Background="#FFF4CE" BorderBrush="#E0B000" BorderThickness="1" Padding="8" Margin="0,0,0,12"
+                Visibility="{Binding VersionWarning, Converter={StaticResource VisibleWhenText}}">
+            <TextBlock x:Name="VersionWarningText" Text="{Binding VersionWarning}" TextWrapping="Wrap" Foreground="#7A4F00" />
+        </Border>
 
         <TextBlock Text="Username" />
         <TextBox x:Name="UsernameBox" Text="{Binding Username, UpdateSourceTrigger=PropertyChanged}"

@@ -435,6 +435,9 @@ public interface INodeApi
     /// <summary>Dokumen Gagal Sinkron (sync.manage): outbox documents HQ refused or asked to send later.</summary>
     Task<IReadOnlyList<FailedOutboxItem>> GetFailedOutboxAsync(CancellationToken ct = default);
 
+    /// <summary>The Node Service's version from /health (null when it cannot be read): the cashier warns on a mismatch.</summary>
+    Task<string?> GetServerVersionAsync(CancellationToken ct = default);
+
     /// <summary>Aktivasi Perangkat: no credential needed (this PC has none yet).</summary>
     Task<DeviceActivationStatus> RequestActivationAsync(DeviceActivationRequest request, CancellationToken ct = default);
 

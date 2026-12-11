@@ -4,19 +4,22 @@
 
   - Automatic (delayed) start; restart after a crash or a failed start (5 s, 10 s, 60 s; counter reset after a day).
     -MySqlService makes it wait for that MySQL service.
-  - %ProgramData%\PosNodeService\keys and \backups: only SYSTEM and Administrators (DPAPI LocalMachine files, dumps).
+  - %ProgramData%\PosNodeService\keys, \config and \backups: only SYSTEM and Administrators (DPAPI LocalMachine files,
+    the installer's settings with the MySQL password, dumps).
   - Windows Firewall: inbound TCP on the Node Service port for the PRIVATE profile and the local subnet only
-    (never Public), limited to Pos.NodeService.exe.
+    (never Public), limited to Pos.NodeService.exe; UDP 5081 likewise, so cashier PCs can find the server on the LAN.
 #>
 param(
     [Parameter(Mandatory = $true)][string]$InstallDir,
     [int]$Port = 5080,
+    [int]$DiscoveryPort = 5081,
     [string]$MySqlService = "",
     [switch]$NoStart
 )
 $ErrorActionPreference = "Stop"
 $name = "PosNodeService"
 $ruleName = "POS Node Service (LAN)"
+$discoveryRule = "POS Node Service discovery (LAN)"
 $exe = Join-Path $InstallDir "Pos.NodeService.exe"
 if (-not (Test-Path $exe)) { throw "Pos.NodeService.exe not found in $InstallDir" }
 
@@ -34,7 +37,7 @@ sc.exe failure $name reset= 86400 actions= restart/5000/restart/10000/restart/60
 sc.exe failureflag $name 1 | Out-Null
 
 $data = Join-Path $env:ProgramData $name
-foreach ($folder in @("keys", "backups", "logs")) {
+foreach ($folder in @("keys", "config", "backups", "logs")) {
     $path = Join-Path $data $folder
     New-Item -ItemType Directory -Force -Path $path | Out-Null
     if ($folder -ne "logs") {
@@ -45,6 +48,9 @@ foreach ($folder in @("keys", "backups", "logs")) {
 
 Get-NetFirewallRule -DisplayName $ruleName -ErrorAction SilentlyContinue | Remove-NetFirewallRule
 New-NetFirewallRule -DisplayName $ruleName -Direction Inbound -Action Allow -Protocol TCP -LocalPort $Port `
+    -Profile Private -RemoteAddress LocalSubnet -Program $exe | Out-Null
+Get-NetFirewallRule -DisplayName $discoveryRule -ErrorAction SilentlyContinue | Remove-NetFirewallRule
+New-NetFirewallRule -DisplayName $discoveryRule -Direction Inbound -Action Allow -Protocol UDP -LocalPort $DiscoveryPort `
     -Profile Private -RemoteAddress LocalSubnet -Program $exe | Out-Null
 
 if (-not $NoStart) { Start-Service -Name $name }

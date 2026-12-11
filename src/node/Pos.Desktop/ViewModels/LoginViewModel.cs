@@ -8,8 +8,29 @@ namespace Pos.Desktop.ViewModels;
 /// Login with username + password only, as in the old application (RMS 2). After login the device's
 /// open shift decides the next screen: own shift → main window, none → open shift, someone else's → refused.
 /// </summary>
-public sealed partial class LoginViewModel(INodeApi api, SessionState session, INavigator navigator) : ObservableObject
+public sealed partial class LoginViewModel : ObservableObject
 {
+    private readonly INodeApi api;
+    private readonly SessionState session;
+    private readonly INavigator navigator;
+
+    /// <param name="clientVersion">This app's version (default: the assembly's); compared with the Node Service's.</param>
+    public LoginViewModel(INodeApi api, SessionState session, INavigator navigator, string? clientVersion = null)
+    {
+        this.api = api;
+        this.session = session;
+        this.navigator = navigator;
+        Initialization = CheckVersionAsync(clientVersion ?? typeof(LoginViewModel).Assembly.GetName().Version?.ToString(3) ?? "0.0.0");
+    }
+
+    public Task Initialization { get; }
+
+    /// <summary>Shown above the form when the cashier app and the Node Service differ (installed from different installers).</summary>
+    [ObservableProperty] private string? _versionWarning;
+
+    private async Task CheckVersionAsync(string clientVersion) =>
+        VersionWarning = Pos.Shared.Install.AppVersions.MismatchWarning(clientVersion, await api.GetServerVersionAsync());
+
     [ObservableProperty]
     private string _username = "";
 

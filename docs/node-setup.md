@@ -1,5 +1,8 @@
 # Setting up a node (store / warehouse) with sync to HQ
 
+> Installing at a store with the installer (PC Server / PC Kasir, MySQL 8.4 settings, tests after install, replacing a
+> PC, moving the server): see [install-store.md](install-store.md). This page is the manual / development route.
+
 The Node Service runs on the node's server PC (Windows Service). Its master data comes from HQ; its documents go to HQ.
 Sync contract: `docs/sync-contract.md`.
 

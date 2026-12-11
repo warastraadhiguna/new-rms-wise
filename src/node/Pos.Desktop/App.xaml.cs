@@ -34,7 +34,21 @@ public partial class App : Application
             deviceStore.Save(new DeviceIdentityData(devCredential, null));
         }
 
-        var loaded = new DesktopSettingsStore(DesktopSettingsStore.DefaultPath).Load();
+        var settingsStore = new DesktopSettingsStore(DesktopSettingsStore.DefaultPath);
+        var loaded = settingsStore.Load();
+        if (loaded.NeedsServer)
+        {
+            // No server address yet: Cari Server Toko (LAN search or typed address), then continue.
+            ShutdownMode = ShutdownMode.OnExplicitShutdown;
+            var setup = new ServerSetupWindow { DataContext = new ServerSetupViewModel(new UdpServerFinder(), settingsStore.SaveServerUrl) };
+            if (setup.ShowDialog() != true)
+            {
+                Shutdown(0);
+                return;
+            }
+            ShutdownMode = ShutdownMode.OnMainWindowClose;
+            loaded = settingsStore.Load();
+        }
         if (loaded.Settings is not { } settings)
         {
             MessageBox.Show(loaded.Error, "Konfigurasi Kasir", MessageBoxButton.OK, MessageBoxImage.Warning);

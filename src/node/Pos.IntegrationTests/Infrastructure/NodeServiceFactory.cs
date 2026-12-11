@@ -37,6 +37,7 @@ public sealed class NodeServiceFactory(DatabaseFixture db, int userCacheSeconds 
                 ["Auth:UserCacheSeconds"] = userCacheSeconds.ToString(System.Globalization.CultureInfo.InvariantCulture),
                 ["Sync:Worker"] = "false",
                 ["Backup:Enabled"] = "false",
+                ["Discovery:Enabled"] = "false",
                 ["Logging:File:Enabled"] = "false",
                 ["Sync:TokenPath"] = Path.Combine(Path.GetDirectoryName(db.KeyPath)!, "sync-token.dat"),
             };

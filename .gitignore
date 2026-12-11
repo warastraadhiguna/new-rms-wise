@@ -31,3 +31,6 @@ appsettings.Local.json
 # Integration test database (local only)
 testsettings.Local.json
 *.key
+
+# Installer build output (deploy/windows/build-installer.ps1)
+/artifacts/
