@@ -825,7 +825,9 @@ public static class Samples
 
     /// <summary>An activated PC (or not, with <paramref name="credential"/> null).</summary>
     public static DeviceState Device(string? credential = "") =>
-        new(new MemoryDeviceStore(new DeviceIdentityData(credential == "" ? Credential : credential, null)));
+        new(new MemoryDeviceStore(new DeviceIdentityData(credential == "" ? Credential : credential, null)), Fingerprint);
+
+    public static readonly string Fingerprint = Pos.Shared.Devices.DeviceActivationRules.Fingerprint("TEST-MACHINE");
 
     public static LoginResult Login(Guid? userId = null) => new(
         "jwt-token", new DateTime(2026, 11, 20, 15, 0, 0, DateTimeKind.Utc),

@@ -20,9 +20,36 @@ public class ActivationUiTests
     private readonly FakeNodeApi _api = new();
     private readonly FakeNavigator _navigator = new();
     private readonly MemoryDeviceStore _store = new();
+    private readonly ManualTicks _ticks = new();
 
-    private ActivationViewModel Vm(DeviceState? device = null) =>
-        new(_api, device ?? new DeviceState(_store), _navigator, () => new string('f', 64), "KASIR-01", "1.2.0");
+    private ActivationViewModel Vm(DeviceState? device = null)
+    {
+        // As in the app (created by the navigator on the UI thread): checks continue on the dispatcher.
+        SynchronizationContext.SetSynchronizationContext(new System.Windows.Threading.DispatcherSynchronizationContext());
+        return new(_api, device ?? new DeviceState(_store, new string('f', 64)), _navigator, null, "KASIR-01", "1.2.0", _ticks.WaitAsync);
+    }
+
+    /// <summary>The 10-second wait between automatic checks, released by the test.</summary>
+    private sealed class ManualTicks
+    {
+        private TaskCompletionSource? _next;
+
+        public int Waits { get; private set; }
+
+        public Task WaitAsync(CancellationToken ct)
+        {
+            Waits++;
+            _next = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            ct.Register(() => _next.TrySetCanceled());
+            return _next.Task;
+        }
+
+        public void Tick()
+        {
+            _next!.SetResult();
+            DoEvents();
+        }
+    }
 
     private static DeviceActivationStatus Status(Guid id, string status, string? credential = null, string? notes = null) =>
         new(id, "Kasir Depan", "CASHIER_PC", status, DeviceStatus.Text(status), status == "PENDING" ? null : Samples.DeviceId, notes,
@@ -113,6 +140,70 @@ public class ActivationUiTests
     });
 
     [Fact]
+    public void While_waiting_the_status_is_checked_every_10_seconds_and_approval_opens_the_login_by_itself() => OnSta(() =>
+    {
+        Assert.Equal(TimeSpan.FromSeconds(10), ActivationViewModel.PollInterval);
+        var window = ShowOffScreen(new ActivationWindow { DataContext = Vm() });
+        try
+        {
+            Assert.Equal(0, _ticks.Waits);                                     // nothing to wait for yet
+            Find<TextBox>(window, "NameBox").Text = "Kasir 1";
+            Click(Find<Button>(window, "SendButton"));
+            var pending = _store.Data.Pending!;
+            Assert.Equal(1, _ticks.Waits);
+
+            _ticks.Tick();                                                     // 10 s later: still pending
+            Assert.Single(_api.Calls, c => c == $"check-activation:{pending.Id}");
+            Assert.Contains("Menunggu persetujuan", Find<TextBlock>(window, "StatusText").Text);
+            Assert.Empty(_navigator.Shown);
+
+            _api.OnCheckActivation = (id, _) => Status(id, "ACTIVE", Samples.Credential);
+            _ticks.Tick();                                                     // approved meanwhile: no button pressed
+
+            Assert.Equal(Samples.Credential, _store.Data.Credential);
+            Assert.Equal(["login"], _navigator.Shown);
+            Assert.Equal(2, _ticks.Waits);                                     // and the checks stop
+        }
+        finally
+        {
+            window.Close();
+        }
+    });
+
+    [Fact]
+    public void An_automatic_check_shows_the_rejection_reason_and_stops() => OnSta(() =>
+    {
+        _store.Save(new DeviceIdentityData(null, new PendingActivation(Guid.CreateVersion7(), DeviceActivationRules.NewSecret(), "Kasir 3", "CASHIER_PC")));
+        _api.OnCheckActivation = (id, _) => Status(id, "REJECTED", notes: "PC pribadi");
+        var window = ShowOffScreen(new ActivationWindow { DataContext = Vm() });
+        try
+        {
+            Assert.Equal(1, _ticks.Waits);                                     // a pending request from before the restart
+            _ticks.Tick();
+
+            Assert.Contains("ditolak pusat: PC pribadi", Find<TextBlock>(window, "ErrorText").Text);
+            Assert.Equal(1, _ticks.Waits);
+            Assert.Empty(_navigator.Shown);
+        }
+        finally
+        {
+            window.Close();
+        }
+    });
+
+    [Fact]
+    public void Closing_the_window_stops_the_automatic_checks() => OnSta(() =>
+    {
+        _store.Save(new DeviceIdentityData(null, new PendingActivation(Guid.CreateVersion7(), DeviceActivationRules.NewSecret(), "Kasir 4", "CASHIER_PC")));
+        var window = ShowOffScreen(new ActivationWindow { DataContext = Vm() });
+        window.Close();
+        DoEvents();
+
+        Assert.DoesNotContain(_api.Calls, c => c.StartsWith("check-activation", StringComparison.Ordinal));
+        Assert.Equal(1, _ticks.Waits);
+    });
+
+    [Fact]
     public void An_empty_name_is_refused_before_calling_the_node() => OnSta(() =>
     {
         var window = ShowOffScreen(new ActivationWindow { DataContext = Vm() });
@@ -162,7 +253,7 @@ public class ActivationUiTests
         }
 
         // The activation screen the app opens explains why.
-        var window = ShowOffScreen(new ActivationWindow { DataContext = Vm(device) });
+        var window = ShowOffScreen(new ActivationWindow { DataContext = Vm(device) });           // (fingerprint of this PC)
         try
         {
             Assert.Contains("dicabut oleh pusat", Find<TextBlock>(window, "ErrorText").Text);

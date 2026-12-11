@@ -46,12 +46,15 @@ public class DeviceActivationApiTests(DatabaseFixture db) : IAsyncLifetime
         var claim = DeviceActivationRules.NewSecret();
         var (status, body) = await _bare.PostAsync("/api/v1/device-activations", new
         {
-            Id = id, Name = name, Type = DeviceTypes.CashierPc, Fingerprint = DeviceActivationRules.Fingerprint("MG-" + id),
+            Id = id, Name = name, Type = DeviceTypes.CashierPc, Fingerprint = MachineOf(id),
             ClaimHash = DeviceActivationRules.Hash(claim), MachineName = "KASIR-01", AppVersion = "1.0.0",
         });
         Assert.Equal(HttpStatusCode.OK, status);
         return (id, claim, body);
     }
+
+    /// <summary>The fingerprint of the PC that made request <paramref name="activationId"/>.</summary>
+    private static string MachineOf(Guid activationId) => DeviceActivationRules.Fingerprint("MG-" + activationId);
 
     private Task<(HttpStatusCode Status, JsonElement Body)> CheckAsync(Guid id, string claim) =>
         _bare.PostAsync($"/api/v1/device-activations/{id}/check", new { Claim = claim });
@@ -65,7 +68,7 @@ public class DeviceActivationApiTests(DatabaseFixture db) : IAsyncLifetime
         var row = new JsonObject
         {
             ["id"] = deviceId.ToString(), ["node_id"] = db.NodeId.ToString(), ["activation_id"] = activationId.ToString(),
-            ["name"] = "Kasir Depan", ["type"] = DeviceTypes.CashierPc, ["fingerprint"] = "fp", ["public_key"] = "",
+            ["name"] = "Kasir Depan", ["type"] = DeviceTypes.CashierPc, ["fingerprint"] = MachineOf(activationId), ["public_key"] = "",
             ["status"] = status, ["approved_by"] = db.Seed.AdminId.ToString(), ["approved_at"] = "2026-12-11 08:00:00.000",
             ["notes"] = notes, ["version"] = cursor, ["deleted_at"] = null,
         };
@@ -116,12 +119,28 @@ public class DeviceActivationApiTests(DatabaseFixture db) : IAsyncLifetime
         using var pc = _factory.CreateClient();
         pc.DefaultRequestHeaders.Remove(ApiClient.DeviceHeader);
         pc.DefaultRequestHeaders.Add(ApiClient.DeviceHeader, credential);
+        pc.DefaultRequestHeaders.Remove(ApiClient.FingerprintHeader);
+        pc.DefaultRequestHeaders.Add(ApiClient.FingerprintHeader, MachineOf(id));
         var (listed, list) = await pc.GetAsync("/api/v1/device-activations", admin);
         Assert.Equal(HttpStatusCode.OK, listed);
         var item = list.EnumerateArray().Single(a => a.GetProperty("id").GetGuid() == id);
         Assert.Equal(("Aktif", "PC Kasir", true), (item.Str("status_text"), item.Str("type_text"), item.GetProperty("credential_issued").GetBoolean()));
         var (forbidden, _) = await pc.GetAsync("/api/v1/device-activations", db.CashierToken());
         Assert.Equal(HttpStatusCode.Forbidden, forbidden);
+
+        // The same valid credential copied to another computer (or sent without the fingerprint) is refused.
+        foreach (var otherMachine in new[] { DeviceActivationRules.Fingerprint("MG-other-pc"), null })
+        {
+            using var copy = _factory.CreateClient();
+            copy.DefaultRequestHeaders.Remove(ApiClient.DeviceHeader);
+            copy.DefaultRequestHeaders.Remove(ApiClient.FingerprintHeader);
+            copy.DefaultRequestHeaders.Add(ApiClient.DeviceHeader, credential);
+            if (otherMachine is not null)
+                copy.DefaultRequestHeaders.Add(ApiClient.FingerprintHeader, otherMachine);
+            var (mismatch, refused) = await copy.GetAsync("/api/v1/device-activations", admin);
+            Assert.Equal((HttpStatusCode.Forbidden, "device_mismatch"), (mismatch, refused.Str("code")));
+            Assert.Contains("tidak cocok dengan komputer ini", refused.GetProperty("detail").GetString());
+        }
 
         // HQ revokes: refused at once after the pull, with a clear message.
         await PullDeviceAsync(deviceId, id, DeviceStatus.Revoked);

@@ -18,7 +18,10 @@ public sealed class NodeServiceFactory(DatabaseFixture db, int userCacheSeconds 
     {
         base.ConfigureClient(client);
         if (db.DefaultDevice != Guid.Empty)
+        {
             client.DefaultRequestHeaders.Add(ApiClient.DeviceHeader, Pos.NodeService.Dev.DevDevices.DevCredential(db.DefaultDevice));
+            client.DefaultRequestHeaders.Add(ApiClient.FingerprintHeader, Pos.NodeService.Dev.DevDevices.DevFingerprint(db.DefaultDevice));
+        }
     }
 
     protected override void ConfigureWebHost(IWebHostBuilder builder) =>

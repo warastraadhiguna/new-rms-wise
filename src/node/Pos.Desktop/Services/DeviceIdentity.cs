@@ -2,7 +2,6 @@ using System.IO;
 using System.Runtime.Versioning;
 using System.Security.Cryptography;
 using System.Text.Json;
-using Microsoft.Win32;
 using Pos.Shared.Devices;
 using Pos.Shared.Sync;
 
@@ -70,15 +69,20 @@ public sealed class DeviceState
     private readonly IDeviceStore _store;
     private DeviceIdentityData _data;
 
-    public DeviceState(IDeviceStore store)
+    /// <param name="fingerprint">This PC's fingerprint (default: from Windows' MachineGuid); sent with the activation
+    /// request and with every request, so the credential only works on this PC.</param>
+    public DeviceState(IDeviceStore store, string? fingerprint = null)
     {
         _store = store;
+        Fingerprint = fingerprint ?? DeviceActivationRules.CurrentMachineFingerprint();
         _data = store.Load();
         if (_data.Credential is { } credential && !DeviceActivationRules.TryParse(credential, out _, out _))
             _data = _data with { Credential = null };
     }
 
     public string? Credential => _data.Credential;
+
+    public string Fingerprint { get; }
 
     public bool IsActivated => _data.Credential is not null;
 
@@ -119,19 +123,3 @@ public sealed class DeviceState
     }
 }
 
-/// <summary>The machine fingerprint sent with an activation request (SHA-256 of Windows' MachineGuid).</summary>
-public static class MachineIdentity
-{
-    public static string Fingerprint() => DeviceActivationRules.Fingerprint(MachineId());
-
-    private static string MachineId()
-    {
-        if (OperatingSystem.IsWindows())
-        {
-            using var key = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Cryptography");
-            if (key?.GetValue("MachineGuid") is string guid && guid.Length > 0)
-                return guid;
-        }
-        return Environment.MachineName;
-    }
-}

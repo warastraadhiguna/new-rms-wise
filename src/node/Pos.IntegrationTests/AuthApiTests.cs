@@ -260,6 +260,9 @@ public class AuthApiTests(DatabaseFixture db) : IAsyncLifetime
         var otherNodeDevice = await db.CreateDeviceAsync(nodeId: await db.CreateOtherNodeAsync());
         using var bare = _factory.CreateClient();
         bare.DefaultRequestHeaders.Remove(ApiClient.DeviceHeader);               // no default credential
+        bare.DefaultRequestHeaders.Remove(ApiClient.FingerprintHeader);
+        (string, string)[] Dev(Guid id) =>
+            [(ApiClient.DeviceHeader, Pos.NodeService.Dev.DevDevices.DevCredential(id)), (ApiClient.FingerprintHeader, Pos.NodeService.Dev.DevDevices.DevFingerprint(id))];
 
         async Task<(HttpStatusCode Status, string Code)> Send(params (string Name, string Value)[] headers)
         {
@@ -278,12 +281,15 @@ public class AuthApiTests(DatabaseFixture db) : IAsyncLifetime
         Assert.Equal((HttpStatusCode.Unauthorized, "device_invalid"),
             await Send((ApiClient.DeviceHeader, $"{device}.{Pos.Shared.Devices.DeviceActivationRules.NewSecret()}")));       // wrong secret
         Assert.Equal((HttpStatusCode.Unauthorized, "device_invalid"),
-            await Send((ApiClient.DeviceHeader, Pos.NodeService.Dev.DevDevices.DevCredential(otherNodeDevice))));
+            await Send(Dev(otherNodeDevice)));
         Assert.Equal((HttpStatusCode.Forbidden, "device_not_active"),
-            await Send((ApiClient.DeviceHeader, Pos.NodeService.Dev.DevDevices.DevCredential(await db.CreateDeviceAsync(status: "PENDING")))));
+            await Send(Dev(await db.CreateDeviceAsync(status: "PENDING"))));
         Assert.Equal((HttpStatusCode.Forbidden, "device_revoked"),
-            await Send((ApiClient.DeviceHeader, Pos.NodeService.Dev.DevDevices.DevCredential(await db.CreateDeviceAsync(status: "REVOKED")))));
-        var accepted = await Send((ApiClient.DeviceHeader, Pos.NodeService.Dev.DevDevices.DevCredential(device)));
+            await Send(Dev(await db.CreateDeviceAsync(status: "REVOKED"))));
+        Assert.Equal((HttpStatusCode.Forbidden, "device_mismatch"),
+            await Send((ApiClient.DeviceHeader, Pos.NodeService.Dev.DevDevices.DevCredential(device)),
+                (ApiClient.FingerprintHeader, Pos.NodeService.Dev.DevDevices.DevFingerprint(otherNodeDevice))));   // another PC
+        var accepted = await Send(Dev(device));
         Assert.DoesNotContain("device", accepted.Code);                         // past the device check (no open shift: 404)
 
         // Login too: an unknown PC cannot even log in.

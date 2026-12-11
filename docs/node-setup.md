@@ -35,7 +35,7 @@ Sync contract: `docs/sync-contract.md`.
    (permission `device.manage`) approves it at Toko & Gudang → (node) → Perangkat. After the next sync, "Periksa
    Status" on the PC receives the device credential once; it is kept with DPAPI (LocalMachine) in
    `%ProgramData%\PosDesktop\device.dat`. Every request to the Node Service carries it (header
-   `X-Device-Credential`, login included); a PC without it only reaches the activation endpoints. A device revoked at
+   `X-Device-Credential`, login included) together with the PC's fingerprint (`X-Device-Fingerprint`, the same as in the activation request): a credential copied to another computer is refused ("Kredensial perangkat tidak cocok dengan komputer ini"). A PC without a credential only reaches the activation endpoints; while its request waits, the screen checks the status every 10 seconds and opens the login once approved. A device revoked at
    HQ is refused by the node right after the next sync ("Perangkat ini sudah dicabut oleh pusat …") and the app returns
    to Aktivasi Perangkat. Store admins see the requests under Admin → Perangkat (`device.view`).
 6. Install and start the Windows service (as administrator):

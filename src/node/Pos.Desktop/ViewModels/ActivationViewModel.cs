@@ -13,7 +13,8 @@ public sealed record DeviceTypeOption(string Code, string Text);
 /// type; the request (with this machine's fingerprint and the hash of a claim secret kept on the PC) goes to the Node
 /// Service, which forwards it to HQ on the next sync. "Periksa Status" asks the node; once HQ approved, the node hands
 /// the credential over once and the app continues to the login. Rejected → the reason is shown and a new request can be
-/// sent. The pending request survives a restart.
+/// sent. The pending request survives a restart. While a request waits, the status is checked by itself every
+/// <see cref="PollInterval"/> (the button stays for the impatient).
 /// </summary>
 public sealed partial class ActivationViewModel : ObservableObject
 {
@@ -23,21 +24,59 @@ public sealed partial class ActivationViewModel : ObservableObject
     private readonly Func<string> _fingerprint;
     private readonly string _machineName;
     private readonly string? _appVersion;
+    private readonly Func<CancellationToken, Task> _waitForNextCheck;
+    private CancellationTokenSource? _polling;
+
+    public static readonly TimeSpan PollInterval = TimeSpan.FromSeconds(10);
 
     public ActivationViewModel(INodeApi api, DeviceState device, INavigator navigator,
-        Func<string>? fingerprint = null, string? machineName = null, string? appVersion = null)
+        Func<string>? fingerprint = null, string? machineName = null, string? appVersion = null,
+        Func<CancellationToken, Task>? waitForNextCheck = null)
     {
         _api = api;
         _device = device;
         _navigator = navigator;
-        _fingerprint = fingerprint ?? MachineIdentity.Fingerprint;
+        _fingerprint = fingerprint ?? (() => device.Fingerprint);
         _machineName = machineName ?? Environment.MachineName;
         _appVersion = appVersion ?? typeof(ActivationViewModel).Assembly.GetName().Version?.ToString(3);
+        _waitForNextCheck = waitForNextCheck ?? (ct => Task.Delay(PollInterval, ct));
         _deviceName = device.Pending?.Name ?? _machineName;
         _selectedType = Types.FirstOrDefault(t => t.Code == device.Pending?.Type) ?? Types[0];
         _errorMessage = device.RejectionMessage;
         if (device.Pending is not null)
-            _statusMessage = "Permintaan aktivasi sudah dikirim. Tekan Periksa Status setelah admin pusat menyetujui.";
+        {
+            _statusMessage = "Permintaan aktivasi sudah dikirim. Status diperiksa otomatis setiap 10 detik.";
+            StartPolling();
+        }
+    }
+
+    /// <summary>Stops the automatic checks (the window closed).</summary>
+    public void StopPolling() => _polling?.Cancel();
+
+    private void StartPolling()
+    {
+        _polling?.Cancel();
+        _polling = new CancellationTokenSource();
+        _ = PollAsync(_polling.Token);
+    }
+
+    /// <summary>Every <see cref="PollInterval"/> while a request waits; ends when approved, rejected or replaced.</summary>
+    private async Task PollAsync(CancellationToken ct)
+    {
+        try
+        {
+            while (_device.Pending is not null)
+            {
+                await _waitForNextCheck(ct);
+                ct.ThrowIfCancellationRequested();
+                if (!IsBusy)
+                    await CheckAsync();
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // stopped or replaced by a new request
+        }
     }
 
     public IReadOnlyList<DeviceTypeOption> Types { get; } =
@@ -85,7 +124,8 @@ public sealed partial class ActivationViewModel : ObservableObject
                 pending.Id, name, pending.Type, _fingerprint(), DeviceActivationRules.Hash(claim), _machineName, _appVersion));
             Changed();
             StatusMessage = "Permintaan aktivasi terkirim. Admin pusat menyetujuinya di Toko & Gudang → Perangkat; " +
-                            "server toko harus online agar permintaan sampai ke pusat. Setelah disetujui, tekan Periksa Status.";
+                            "server toko harus online agar permintaan sampai ke pusat. Status diperiksa otomatis setiap 10 detik.";
+            StartPolling();
         }
         catch (NodeApiException ex)
         {

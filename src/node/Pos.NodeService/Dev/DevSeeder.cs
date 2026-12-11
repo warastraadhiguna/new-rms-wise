@@ -134,7 +134,7 @@ public sealed class DevSeeder(TransactionRunner runner, TimeProvider clock, ILog
         // Development PCs get predictable credentials (DevDevices.DevCredential), logged below.
         foreach (var device in await c.QueryAsync<Guid>(new CommandDefinition(
                      "SELECT id FROM devices WHERE node_id = @node ORDER BY fingerprint", new { node }, tx, cancellationToken: ct)))
-            await DevDevices.IssueDevCredentialAsync(c, tx, device, ct);
+            await DevDevices.IssueDevCredentialAsync(c, tx, device, ct, Pos.Shared.Devices.DeviceActivationRules.CurrentMachineFingerprint());
 
         var pcs = Id(); var box = Id(); var kg = Id();
         await Exec(

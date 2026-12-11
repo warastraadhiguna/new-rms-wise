@@ -18,7 +18,7 @@ public sealed class NodeApiClient(HttpClient http, SessionState session, Desktop
     public const string DeviceHeader = Pos.Shared.Devices.DeviceActivationRules.CredentialHeader;
 
     /// <summary>Codes with which the node refuses this PC's credential: the app goes back to Aktivasi Perangkat.</summary>
-    private static readonly HashSet<string> DeviceRefusals = ["device_not_activated", "device_invalid", "device_revoked", "device_not_active"];
+    private static readonly HashSet<string> DeviceRefusals = ["device_not_activated", "device_invalid", "device_revoked", "device_not_active", "device_mismatch"];
 
     public Task<LoginResult> LoginAsync(string username, string password, CancellationToken ct = default) =>
         SendAsync<LoginResult>(HttpMethod.Post, "api/v1/auth/login", new { Username = username, Password = password },
@@ -224,7 +224,10 @@ public sealed class NodeApiClient(HttpClient http, SessionState session, Desktop
             request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
         // Every request carries this PC's credential (Tugas 18b); only the activation endpoints work without one.
         if (device.Credential is { } credential)
+        {
             request.Headers.Add(DeviceHeader, credential);
+            request.Headers.Add(Pos.Shared.Devices.DeviceActivationRules.FingerprintHeader, device.Fingerprint);
+        }
 
         HttpResponseMessage response;
         try

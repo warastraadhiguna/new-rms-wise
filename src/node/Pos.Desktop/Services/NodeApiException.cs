@@ -26,6 +26,7 @@ public static class ErrorMessages
         "device_not_activated" => "Perangkat ini belum diaktivasi. Lakukan Aktivasi Perangkat terlebih dahulu.",
         "device_invalid" => "Kredensial perangkat ini tidak dikenal oleh server toko. Lakukan Aktivasi Perangkat ulang.",
         "device_revoked" => "Perangkat ini sudah dicabut oleh pusat dan tidak bisa dipakai lagi. Hubungi admin pusat untuk aktivasi ulang.",
+        "device_mismatch" => "Kredensial perangkat tidak cocok dengan komputer ini. Lakukan Aktivasi Perangkat ulang.",
         "device_not_active" => "Perangkat ini belum aktif di toko ini (menunggu persetujuan pusat atau ditolak). Hubungi admin pusat.",
         "unknown_activation" => "Permintaan aktivasi tidak ditemukan di server toko. Kirim permintaan baru.",
         "activation_exists" => "Permintaan aktivasi ini sudah ada. Kirim permintaan baru.",

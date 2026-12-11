@@ -86,4 +86,26 @@ public class DeviceActivationRulesTests
         Assert.DoesNotContain("4c4c", fp);
         Assert.True(DeviceActivationRules.IsHash(fp));
     }
+
+    [Fact]
+    public void A_request_must_carry_the_fingerprint_recorded_for_the_device()
+    {
+        var recorded = DeviceActivationRules.Fingerprint("MG-1");
+
+        Assert.True(DeviceActivationRules.SameFingerprint(recorded, recorded));
+        Assert.False(DeviceActivationRules.SameFingerprint(DeviceActivationRules.Fingerprint("MG-2"), recorded));   // another PC
+        Assert.False(DeviceActivationRules.SameFingerprint(null, recorded));
+        Assert.False(DeviceActivationRules.SameFingerprint("", recorded));
+        Assert.False(DeviceActivationRules.SameFingerprint(recorded.ToUpperInvariant(), recorded));
+        Assert.False(DeviceActivationRules.SameFingerprint(recorded, null));
+    }
+
+    [Fact]
+    public void This_machine_has_a_stable_fingerprint()
+    {
+        var first = DeviceActivationRules.CurrentMachineFingerprint();
+
+        Assert.True(DeviceActivationRules.IsHash(first));
+        Assert.Equal(first, DeviceActivationRules.CurrentMachineFingerprint());
+    }
 }

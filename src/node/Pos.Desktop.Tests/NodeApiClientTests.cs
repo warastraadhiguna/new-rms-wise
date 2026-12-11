@@ -63,6 +63,7 @@ public class NodeApiClientTests
         Assert.Equal("Bearer", request.Headers.Authorization!.Scheme);
         Assert.Equal("jwt-token", request.Headers.Authorization.Parameter);
         Assert.Equal(Samples.Credential, Assert.Single(request.Headers.GetValues("X-Device-Credential")));
+        Assert.Equal(_device.Fingerprint, Assert.Single(request.Headers.GetValues("X-Device-Fingerprint")));
         Assert.False(request.Headers.Contains("X-Device-Id"));
     }
 
@@ -187,6 +188,7 @@ public class NodeApiClientTests
     [InlineData("device_revoked", 403, "dicabut oleh pusat")]
     [InlineData("device_invalid", 401, "tidak dikenal")]
     [InlineData("device_not_activated", 401, "belum diaktivasi")]
+    [InlineData("device_mismatch", 403, "tidak cocok dengan komputer ini")]
     public async Task A_refused_device_forgets_its_credential_and_tells_the_app(string code, int status, string message)
     {
         _session.SetLogin(Samples.Login());

@@ -33,6 +33,7 @@ public enum DeviceCheck
     Invalid,
     Revoked,
     NotActive,
+    Mismatch,
 }
 
 /// <summary>
@@ -127,7 +128,8 @@ public sealed class DeviceActivationService(TransactionRunner runner, NodeIdenti
     }
 
     /// <summary>Checks "&lt;device id&gt;.&lt;secret&gt;" against the issued credential and HQ's devices row of this node.</summary>
-    public async Task<(DeviceCheck Result, Guid DeviceId)> VerifyAsync(string? credential, CancellationToken ct)
+    /// <param name="fingerprint">The PC's fingerprint header: must equal the one recorded for the device (credential bound to the machine).</param>
+    public async Task<(DeviceCheck Result, Guid DeviceId)> VerifyAsync(string? credential, string? fingerprint, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(credential))
             return (DeviceCheck.Missing, Guid.Empty);
@@ -135,9 +137,9 @@ public sealed class DeviceActivationService(TransactionRunner runner, NodeIdenti
             return (DeviceCheck.Invalid, Guid.Empty);
         var node = await nodeIdentity.GetAsync(ct);
         await using var c = await runner.ConnectionFactory.OpenAsync(ct);
-        var rows = (await c.QueryAsync<(string SecretHash, string Status, Guid NodeId, DateTime? DeletedAt)>(new CommandDefinition(
+        var rows = (await c.QueryAsync<(string SecretHash, string Status, Guid NodeId, DateTime? DeletedAt, string Fingerprint)>(new CommandDefinition(
             """
-            SELECT dc.secret_hash, d.status, d.node_id, d.deleted_at
+            SELECT dc.secret_hash, d.status, d.node_id, d.deleted_at, d.fingerprint
             FROM device_credentials dc JOIN devices d ON d.id = dc.device_id
             WHERE dc.device_id = @deviceId AND dc.secret_hash IS NOT NULL
             """, new { deviceId }, cancellationToken: ct))).ToList();
@@ -146,6 +148,8 @@ public sealed class DeviceActivationService(TransactionRunner runner, NodeIdenti
             return (DeviceCheck.Invalid, deviceId);
         if (match.Status == DeviceStatus.Revoked || match.DeletedAt is not null)
             return (DeviceCheck.Revoked, deviceId);
+        if (!DeviceActivationRules.SameFingerprint(fingerprint?.Trim(), match.Fingerprint))
+            return (DeviceCheck.Mismatch, deviceId);              // a credential copied to another PC
         return match.Status == DeviceStatus.Active ? (DeviceCheck.Ok, deviceId) : (DeviceCheck.NotActive, deviceId);
     }
 

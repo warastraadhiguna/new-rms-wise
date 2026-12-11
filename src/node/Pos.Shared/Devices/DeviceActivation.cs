@@ -56,6 +56,9 @@ public sealed class DeviceActivationException(string code, string message) : Exc
 public static class DeviceActivationRules
 {
     public const string CredentialHeader = "X-Device-Credential";
+
+    /// <summary>Sent with the credential on every request: this PC's fingerprint, as in its activation request.</summary>
+    public const string FingerprintHeader = "X-Device-Fingerprint";
     public const int SecretBytes = 32;
     public const int MaxNameLength = 100;
 
@@ -102,6 +105,23 @@ public static class DeviceActivationRules
 
     /// <summary>The PC's fingerprint: SHA-256 of its machine id (Windows MachineGuid), never the raw id.</summary>
     public static string Fingerprint(string machineId) => Hash("pos-device:" + machineId.Trim().ToLowerInvariant());
+
+    /// <summary>The fingerprint a request carries equals the one recorded for the device (constant time).</summary>
+    public static bool SameFingerprint(string? sent, string? recorded) =>
+        IsHash(sent) && recorded is not null
+        && CryptographicOperations.FixedTimeEquals(Encoding.ASCII.GetBytes(sent!), Encoding.ASCII.GetBytes(recorded));
+
+    /// <summary>This computer's fingerprint (Windows MachineGuid; the machine name elsewhere).</summary>
+    public static string CurrentMachineFingerprint()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            using var key = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Cryptography");
+            if (key?.GetValue("MachineGuid") is string guid && guid.Length > 0)
+                return Fingerprint(guid);
+        }
+        return Fingerprint(Environment.MachineName);
+    }
 
     private static string Base64Url(byte[] bytes) => Convert.ToBase64String(bytes).TrimEnd('=').Replace('+', '-').Replace('/', '_');
 }
