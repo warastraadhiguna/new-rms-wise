@@ -21,6 +21,9 @@ class Rms2ImportController extends Controller
 {
     private const URL = '/pengaturan/import-rms2';
 
+    /** Largest RMS 2 package (KB). deploy/hq: Nginx client_max_body_size and PHP-FPM upload limits are above it. */
+    public const MAX_UPLOAD_KB = 51200;
+
     public function index(Request $request): Response
     {
         $tz = (string) config('pos.display_timezone');
@@ -43,7 +46,7 @@ class Rms2ImportController extends Controller
 
     public function upload(Request $request, Rms2Imports $imports): RedirectResponse
     {
-        $request->validate(['package' => ['required', 'file', 'max:51200']], ['package.required' => 'Pilih file paket RMS 2 (.zip).']);
+        $request->validate(['package' => ['required', 'file', 'max:'.self::MAX_UPLOAD_KB]], ['package.required' => 'Pilih file paket RMS 2 (.zip).']);
         $file = $request->file('package');
         abort_unless($file instanceof UploadedFile, 422);
         try {

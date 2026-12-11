@@ -1,0 +1,23 @@
+# POS HQ - Laravel scheduler (routes/console.php), instead of a cron line.
+# schedule:work starts `schedule:run` every minute in a new process, so a deploy needs no restart.
+# Install: /etc/systemd/system/, `systemctl daemon-reload`, `systemctl enable --now pos-hq-scheduler`.
+[Unit]
+Description=POS HQ scheduler
+After=network-online.target mysql.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=poshq
+Group=poshq
+WorkingDirectory=/var/www/pos-hq/src/hq
+ExecStart=/usr/bin/php8.4 artisan schedule:work
+Restart=always
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=read-only
+
+[Install]
+WantedBy=multi-user.target

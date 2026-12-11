@@ -27,6 +27,7 @@ appsettings.Local.json
 .env
 .env.*
 !.env.example
+!/deploy/hq/.env.production.example
 
 # Integration test database (local only)
 testsettings.Local.json

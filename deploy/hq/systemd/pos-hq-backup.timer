@@ -1,0 +1,13 @@
+# POS HQ - daily MySQL backup at 01:30 Jakarta time (before pos:stock-integrity at 02:00).
+# Install: /etc/systemd/system/, `systemctl daemon-reload`, `systemctl enable --now pos-hq-backup.timer`.
+[Unit]
+Description=Daily POS HQ MySQL backup
+
+[Timer]
+OnCalendar=*-*-* 01:30:00 Asia/Jakarta
+# A run missed while the server was off happens at the next boot.
+Persistent=true
+RandomizedDelaySec=5min
+
+[Install]
+WantedBy=timers.target

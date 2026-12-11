@@ -1,0 +1,25 @@
+# POS HQ - queue worker (QUEUE_CONNECTION=database).
+# Install: /etc/systemd/system/, `systemctl daemon-reload`, `systemctl enable --now pos-hq-queue`.
+# deploy.sh runs `php artisan queue:restart`: the worker finishes its job and exits, systemd starts it on the new code.
+[Unit]
+Description=POS HQ queue worker
+After=network-online.target mysql.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=poshq
+Group=poshq
+WorkingDirectory=/var/www/pos-hq/src/hq
+ExecStart=/usr/bin/php8.4 artisan queue:work database --sleep=3 --tries=3 --timeout=600 --max-time=3600 --memory=256
+Restart=always
+RestartSec=5
+KillSignal=SIGTERM
+TimeoutStopSec=620
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=read-only
+
+[Install]
+WantedBy=multi-user.target
