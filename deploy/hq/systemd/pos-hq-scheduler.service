@@ -3,8 +3,9 @@
 # Install: /etc/systemd/system/, `systemctl daemon-reload`, `systemctl enable --now pos-hq-scheduler`.
 [Unit]
 Description=POS HQ scheduler
-After=network-online.target mysql.service
-Wants=network-online.target
+# MySQL 8.4 runs as mysql84.service (mysql.service on this server is MariaDB).
+After=network-online.target mysql84.service
+Wants=network-online.target mysql84.service
 
 [Service]
 Type=simple

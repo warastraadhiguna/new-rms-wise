@@ -8,7 +8,8 @@ sampai login pertama. Semua file konfigurasi ada di `deploy/hq/`.
 | Domain | `7bintang-mart.wan-client.com` |
 | Web server | Nginx 1.18 (sudah terpasang) |
 | PHP | PHP 8.4-FPM (sudah terpasang). Aplikasi ini memakai pool sendiri. |
-| Database | MySQL 8.4 di `127.0.0.1:3307` (sudah terpasang). Database `pos_hq`. |
+| Database | MySQL 8.4 di `127.0.0.1:3307`, layanan `mysql84.service`, klien di `/opt/mysql84/bin` (sudah terpasang). Database `pos_hq`. |
+| Jangan dipakai | `mysql.service`, `mysql` dan `mysqldump` di PATH: itu MariaDB 10.6 milik aplikasi lain |
 | Folder aplikasi | `/var/www/pos-hq`: checkout seluruh repo (`src/hq` + `database/migrations`) |
 | User Linux | `poshq`: pemilik kode, proses PHP, worker, dan backup |
 | Socket PHP-FPM | `/run/php/pos-hq-fpm.sock` |
@@ -30,7 +31,7 @@ Panduan ini **tidak mengubah**:
 - `nginx.conf`;
 - `php.ini`;
 - pool `www`;
-- konfigurasi MySQL;
+- konfigurasi MySQL 8.4 maupun MariaDB;
 - site aplikasi lain.
 
 Aturan yang dipakai sepanjang panduan:
@@ -48,7 +49,9 @@ lsb_release -d                       # Ubuntu 22.04
 nginx -v                             # nginx/1.18.x
 php8.4 -v                            # PHP 8.4.x
 php8.4 -m | grep -iE '^(pdo_mysql|mysqlnd|mbstring|xml|dom|curl|zip|bcmath|intl|gd|fileinfo|tokenizer|ctype|openssl)$'
-mysql --version                      # klien mysql 8.4
+systemctl status mysql84 --no-pager | head -3      # MySQL 8.4: active (running)
+/opt/mysql84/bin/mysql --version     # Ver 8.4.x (klien MySQL 8.4; `mysql` di PATH adalah MariaDB)
+/opt/mysql84/bin/mysql --no-defaults -h 127.0.0.1 -P 3307 -u root -p -e "SELECT VERSION()"   # 8.4.x, bukan ...-MariaDB
 ss -ltnp | grep -E ':(80|443|3307)\b' # Nginx di 80/443, MySQL di 3307
 df -h /var                           # sisa ruang disk minimal beberapa GB (kode + node_modules + backup)
 dig +short 7bintang-mart.wan-client.com   # harus mengarah ke IP publik server ini
@@ -101,7 +104,21 @@ Nginx (`www-data`) cukup bisa *membaca* `public/`. Proses PHP berjalan sebagai `
 
 ## 3. Database MySQL
 
-Masuk sebagai admin MySQL dengan `mysql -h 127.0.0.1 -P 3307 -u root -p`, lalu jalankan SQL di bawah. Ganti kedua password dengan password acak yang panjang, misalnya hasil `openssl rand -base64 24`.
+Server ini menjalankan dua database: MySQL 8.4 (untuk HQ) dan MariaDB 10.6 (aplikasi lain). Semua perintah
+database di panduan ini memakai klien MySQL 8.4 dengan path lengkap, `/opt/mysql84/bin/mysql` dan
+`/opt/mysql84/bin/mysqldump`, selalu dengan `-h 127.0.0.1 -P 3307`:
+
+- **Jangan memakai `mysql` atau `mysqldump` tanpa path.** Itu klien MariaDB, dan tanpa `-P 3307` perintahnya masuk ke MariaDB.
+- **`--no-defaults` (harus opsi pertama).** Klien MySQL 8.4 tidak membaca `/etc/mysql/my.cnf` milik MariaDB, yang bisa berisi opsi yang tidak dikenal MySQL atau mengarah ke socket MariaDB.
+- **`-h 127.0.0.1`, bukan `localhost`.** Koneksi selalu lewat TCP ke port 3307, bukan lewat socket.
+
+Masuk sebagai admin MySQL 8.4 (password ditanyakan, tidak ditulis di command line):
+
+```bash
+/opt/mysql84/bin/mysql --no-defaults -h 127.0.0.1 -P 3307 -u root -p
+```
+
+Pastikan `SELECT VERSION();` menampilkan `8.4.x`, lalu jalankan SQL di bawah. Ganti kedua password dengan password acak yang panjang, misalnya hasil `openssl rand -base64 24`.
 
 ```sql
 CREATE DATABASE pos_hq CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;
@@ -124,18 +141,35 @@ Catatan:
 - **Tabel non-InnoDB.** Aplikasi menolak berjalan kalau ada tabel yang bukan InnoDB. Semua migrasi sudah menulis `ENGINE=InnoDB`.
 - **Tidak ada hak global.** User `pos_hq` dan `pos_backup` tidak bisa melihat database aplikasi lain.
 
-Simpan kredensial backup dalam file khusus. Isinya tidak muncul di daftar proses:
+Simpan kredensial backup dalam file `.cnf` khusus, bukan di command line, supaya tidak muncul di daftar proses atau history shell. File ini milik `poshq` dengan izin 600:
 
 ```bash
-sudo tee /etc/pos-hq/backup.cnf >/dev/null <<'EOF'
+sudo install -o poshq -g poshq -m 600 /dev/null /etc/pos-hq/backup.cnf
+sudo nano /etc/pos-hq/backup.cnf
+```
+
+Isinya:
+
+```ini
 [client]
-host=127.0.0.1
-port=3307
 user=pos_backup
 password=GANTI-password-backup
-EOF
-sudo chown root:poshq /etc/pos-hq/backup.cnf && sudo chmod 640 /etc/pos-hq/backup.cnf
+host=127.0.0.1
+port=3307
 ```
+
+Periksa izin dan koneksinya:
+
+```bash
+stat -c '%U %a' /etc/pos-hq/backup.cnf      # poshq 600
+sudo -u poshq /opt/mysql84/bin/mysql --defaults-file=/etc/pos-hq/backup.cnf -h 127.0.0.1 -P 3307 -e "SELECT VERSION(), CURRENT_USER()"
+```
+
+`backup-mysql.sh` menolak berjalan dalam tiga keadaan:
+
+- file `.cnf` bukan milik `poshq` dengan izin 600;
+- `/opt/mysql84/bin/mysqldump` bukan versi 8.4;
+- server yang tersambung bukan MySQL 8.4.x (misalnya MariaDB).
 
 ## 4. Kode dari GitHub
 
@@ -210,10 +244,10 @@ Kalau `php-fpm8.4 -t` gagal: hapus `/etc/php/8.4/fpm/pool.d/pos-hq.conf`, jangan
 
 ## 8. Deploy pertama
 
-Pilih versi yang akan dipasang: tag rilis (disarankan, contoh `v1.0.0`) atau branch `master`.
+Pasang rilis pertama, tag `v1.0.0`. Selalu deploy tag rilis, bukan branch: tag tidak berubah, jadi yang terpasang di server jelas versinya.
 
 ```bash
-sudo -u poshq -H /var/www/pos-hq/deploy/hq/deploy.sh master
+sudo -u poshq -H /var/www/pos-hq/deploy/hq/deploy.sh v1.0.0
 ```
 
 Skrip ini menjalankan:
@@ -226,7 +260,7 @@ Skrip ini menjalankan:
 6. cache config, route, view, dan event;
 7. `queue:restart`.
 
-Pada deploy pertama, belum ada versi lama, jadi tidak ada mode maintenance. Hasil akhirnya harus `==> deployed master (...)`.
+Pada deploy pertama, belum ada versi lama, jadi tidak ada mode maintenance. Hasil akhirnya harus `==> deployed v1.0.0 (...)`.
 
 Kalau ada langkah yang gagal, skrip berhenti dan menampilkan baris yang gagal. Perbaiki penyebabnya lalu jalankan lagi. Skrip ini aman diulang.
 
@@ -283,7 +317,9 @@ systemctl list-timers pos-hq-backup.timer --no-pager
 |---|---|
 | `pos-hq-queue` | `queue:work database`. Restart otomatis; deploy memakai `queue:restart` supaya worker pindah ke kode baru. |
 | `pos-hq-scheduler` | `schedule:work`. Menjalankan `pos:stock-integrity` setiap pukul 02:00 WIB. Restart otomatis. |
-| `pos-hq-backup.timer` | Menjalankan `deploy/hq/backup-mysql.sh` setiap pukul 01:30 WIB. Kalau server mati pada jam itu, backup berjalan saat server menyala lagi. |
+| `pos-hq-backup.timer` | Menjalankan `deploy/hq/backup-mysql.sh` (klien `/opt/mysql84/bin/mysqldump`) setiap pukul 01:30 WIB. Kalau server mati pada jam itu, backup berjalan saat server menyala lagi. |
+
+Ketiga unit menunggu `mysql84.service` (MySQL 8.4), bukan `mysql.service` (MariaDB di server ini).
 
 ## 12. User OWNER yang sebenarnya
 
@@ -352,7 +388,7 @@ Menghubungkan node toko ke HQ: isi alamat HQ `https://7bintang-mart.wan-client.c
 
 ## 14. Deploy versi berikutnya
 
-Di laptop, buat tag rilis lalu push:
+Di laptop, naikkan versi di `src/node/Directory.Build.props` (`<Version>`, sama untuk installer toko), commit, lalu buat tag rilis dan push:
 
 ```bash
 git tag v1.0.1 && git push origin v1.0.1
@@ -381,7 +417,7 @@ Kalau file di `deploy/hq/` berubah (Nginx, pool, unit systemd), deploy **tidak**
 
 Backup harian ada di `/var/backups/pos-hq/pos_hq-YYYYMMDD-HHMMSS.sql.gz`:
 
-- dibuat dengan `mysqldump --single-transaction`, yaitu snapshot konsisten tanpa mengunci tabel, jadi aplikasi tetap berjalan;
+- dibuat dengan `/opt/mysql84/bin/mysqldump --single-transaction` (kredensial dari `/etc/pos-hq/backup.cnf`, versi server dicek harus 8.4.x), yaitu snapshot konsisten tanpa mengunci tabel, jadi aplikasi tetap berjalan;
 - dicek utuh (`gzip -t` dan baris penutup dump);
 - disimpan 14 hari di server.
 
@@ -421,21 +457,21 @@ Untuk `scp`, `poshq` perlu key SSH biasa (tanpa `rrsync`).
 **Uji pemulihan minimal sebulan sekali** ke database terpisah. Database produksi tidak disentuh:
 
 ```sql
--- sebagai admin MySQL
+-- sebagai admin MySQL 8.4: /opt/mysql84/bin/mysql --no-defaults -h 127.0.0.1 -P 3307 -u root -p
 CREATE DATABASE pos_hq_restore_test CHARACTER SET utf8mb4;
 ```
 
 ```bash
 zcat /var/backups/pos-hq/pos_hq-YYYYMMDD-HHMMSS.sql.gz \
   | sed -e 's/^CREATE DATABASE .*`pos_hq`.*$//' -e 's/^USE `pos_hq`;$/USE `pos_hq_restore_test`;/' \
-  | mysql -h 127.0.0.1 -P 3307 -u root -p
-mysql -h 127.0.0.1 -P 3307 -u root -p -e "SELECT COUNT(*) FROM pos_hq_restore_test.users; DROP DATABASE pos_hq_restore_test;"
+  | /opt/mysql84/bin/mysql --no-defaults -h 127.0.0.1 -P 3307 -u root -p
+/opt/mysql84/bin/mysql --no-defaults -h 127.0.0.1 -P 3307 -u root -p -e "SELECT COUNT(*) FROM pos_hq_restore_test.users; DROP DATABASE pos_hq_restore_test;"
 ```
 
 Untuk memulihkan produksi setelah bencana:
 
 1. `php artisan down`;
-2. impor dump ke `pos_hq` (tanpa sed di atas);
+2. impor dump ke `pos_hq`: `zcat FILE.sql.gz | /opt/mysql84/bin/mysql --no-defaults -h 127.0.0.1 -P 3307 -u root -p` (tanpa sed di atas);
 3. pastikan `.env` memakai `APP_KEY` yang sama;
 4. `php artisan up`.
 

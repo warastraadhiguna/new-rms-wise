@@ -1,7 +1,9 @@
 # POS HQ - one MySQL backup (started by pos-hq-backup.timer; manual: `systemctl start pos-hq-backup`).
 [Unit]
 Description=POS HQ MySQL backup
-After=mysql.service
+# MySQL 8.4 runs as mysql84.service (mysql.service on this server is MariaDB).
+After=mysql84.service
+Wants=mysql84.service
 
 [Service]
 Type=oneshot

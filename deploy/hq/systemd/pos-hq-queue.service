@@ -3,8 +3,9 @@
 # deploy.sh runs `php artisan queue:restart`: the worker finishes its job and exits, systemd starts it on the new code.
 [Unit]
 Description=POS HQ queue worker
-After=network-online.target mysql.service
-Wants=network-online.target
+# MySQL 8.4 runs as mysql84.service (mysql.service on this server is MariaDB).
+After=network-online.target mysql84.service
+Wants=network-online.target mysql84.service
 
 [Service]
 Type=simple

@@ -2,7 +2,7 @@
 # POS HQ - deploy one git tag or branch to this server. Safe to run again (same ref = same result).
 #
 #   sudo -u poshq /var/www/pos-hq/deploy/hq/deploy.sh v1.0.0     # a tag (recommended)
-#   sudo -u poshq /var/www/pos-hq/deploy/hq/deploy.sh master     # the tip of a branch on origin
+#   sudo -u poshq /var/www/pos-hq/deploy/hq/deploy.sh master     # the tip of a branch on origin (tests only)
 #
 # Steps: fetch -> maintenance mode -> checkout -> composer (no dev) -> front-end build ->
 # pos:migrate + migrate -> pos:setup (new system data) -> config/route/view/event cache ->
@@ -19,11 +19,12 @@ APP_DIR="$REPO_DIR/src/hq"
 APP_USER="${APP_USER:-poshq}"
 PHP="${PHP:-/usr/bin/php8.4}"
 COMPOSER_BIN="${COMPOSER_BIN:-composer}"
-REF="${1:-master}"
+REF="${1:-}"
 
 log() { printf '\n==> %s\n' "$*"; }
 fail() { printf '\nERROR: %s\n' "$*" >&2; exit 1; }
 
+[[ -n "$REF" ]] || fail "usage: $0 <tag or branch>, e.g. $0 v1.0.0"
 [[ "$(id -un)" == "$APP_USER" ]] || fail "run as $APP_USER: sudo -u $APP_USER $0 $REF"
 [[ "$REF" =~ ^[A-Za-z0-9._/-]+$ ]] || fail "invalid ref: $REF"
 [[ -d "$REPO_DIR/.git" ]] || fail "$REPO_DIR is not a git checkout"

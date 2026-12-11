@@ -116,3 +116,48 @@ it('deploys in maintenance mode with the production steps in order', function ()
         ->and($script)->toStartWith("#!/usr/bin/env bash\n")
         ->and($script)->toContain('set -Eeuo pipefail');
 });
+
+it('waits for mysql84.service, never mysql.service (MariaDB on this server)', function (string $unit) {
+    $contents = deployFile("systemd/{$unit}");
+
+    expect($contents)->toMatch('/^After=.*\bmysql84\.service\b/m')
+        ->and($contents)->toMatch('/^Wants=.*\bmysql84\.service\b/m')
+        ->and($contents)->not->toMatch('/(^|[\s=])mysql\.service/m');
+})->with(['pos-hq-queue.service', 'pos-hq-scheduler.service', 'pos-hq-backup.service']);
+
+it('backs up only with the MySQL 8.4 clients, credentials from a 600 .cnf, and checks the server version', function () {
+    $script = deployFile('backup-mysql.sh');
+    $code = implode("\n", array_filter(explode("\n", $script), fn (string $line) => ! str_starts_with(ltrim($line), '#')));
+
+    expect($script)->toContain('MYSQL_BIN_DIR="${MYSQL_BIN_DIR:-/opt/mysql84/bin}"')
+        ->and($script)->toContain('MYSQL_PORT="${MYSQL_PORT:-3307}"')
+        ->and($script)->toContain('client_args=(--defaults-file="$BACKUP_MYCNF" --host="$MYSQL_HOST" --port="$MYSQL_PORT"')
+        ->and($script)->toContain('"$MYSQLDUMP" "${client_args[@]}"')
+        ->and($script)->toContain('SELECT VERSION()')
+        ->and($script)->toContain('^8\.4\.[0-9]+')
+        ->and($script)->toContain('600')
+        // No client from the PATH (MariaDB 10.6 on this server) and no password on the command line.
+        ->and($code)->not->toMatch('/(^|[\s|(])(mysql|mysqldump)\s/m')
+        ->and($code)->not->toContain('--password')
+        ->and($code)->not->toMatch('/\$MYSQL.*\s-p(\s|$)/m');
+});
+
+it('documents only the MySQL 8.4 clients on port 3307 and deploys the release tag', function () {
+    $doc = (string) file_get_contents(dirname(__DIR__, 4).'/docs/deploy-hq.md');
+    preg_match_all('/^```(\w*)\n(.*?)^```/ms', $doc, $blocks, PREG_SET_ORDER);
+    $commands = implode("\n", array_map(fn (array $b) => $b[2], array_filter($blocks, fn (array $b) => in_array($b[1], ['bash', 'sh', ''], true))));
+    preg_match_all('/(?<![\w\/.-])(?:\/opt\/mysql84\/bin\/)?(mysql|mysqldump)(?=\s)[^\n]*/', $commands, $calls);
+
+    expect($calls[0])->not->toBeEmpty();
+    foreach ($calls[0] as $call) {
+        expect($call)->toStartWith('/opt/mysql84/bin/');
+        if (str_contains($call, '--version')) {
+            continue;
+        }
+        expect($call)
+            ->and($call)->toContain('-h 127.0.0.1 -P 3307');
+    }
+    expect($doc)->toContain('deploy.sh v1.0.0')
+        ->and($doc)->toContain('mysql84.service')
+        ->and($doc)->not->toContain('deploy.sh master');
+});
