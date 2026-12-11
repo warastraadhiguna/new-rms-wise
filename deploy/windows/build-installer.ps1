@@ -7,7 +7,7 @@
 #>
 param(
     [string]$Version = "",
-    [string]$Iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+    [string]$Iscc = ""
 )
 $ErrorActionPreference = "Stop"
 $root = Resolve-Path (Join-Path $PSScriptRoot "..\..")
@@ -25,7 +25,12 @@ foreach ($app in @(@{ Project = "Pos.NodeService"; Out = "node" }, @{ Project = 
 # Never ship a developer's local settings.
 Get-ChildItem $publish -Recurse -Filter "appsettings.Local.json" | Remove-Item -Force
 
-if (-not (Test-Path $Iscc)) { throw "Inno Setup 6 not found ($Iscc). Install it from https://jrsoftware.org/isinfo.php" }
+if (-not $Iscc) {
+    # Machine-wide install, or per user (winget install JRSoftware.InnoSetup without admin rights).
+    $Iscc = @("${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe", "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe") |
+        Where-Object { Test-Path $_ } | Select-Object -First 1
+}
+if (-not $Iscc -or -not (Test-Path $Iscc)) { throw "Inno Setup 6 not found. Install it: winget install JRSoftware.InnoSetup" }
 & $Iscc "/DAppVersion=$Version" "/DPublishDir=$publish" "/O$(Join-Path $root 'artifacts\installer')" (Join-Path $PSScriptRoot "PosSetup.iss")
 if ($LASTEXITCODE -ne 0) { throw "ISCC failed" }
 Write-Output "Installer: artifacts\installer\PosTokoSetup-$Version.exe"

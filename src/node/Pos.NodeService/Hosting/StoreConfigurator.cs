@@ -23,7 +23,7 @@ public sealed record ConfigureResult(IReadOnlyList<string> Errors, IReadOnlyList
 /// <c>Pos.NodeService configure --input &lt;json&gt; [--result &lt;file&gt;] [--test-only]</c>, run by the "PC Server"
 /// installer (Tugas 18c). Checks the input, connects to MySQL (InnoDB, utf8mb4, version, time zone), asks HQ's
 /// <c>/up</c>; without <c>--test-only</c> it then writes the machine settings (<see cref="ServiceHosting.LocalSettingsPath"/>:
-/// connection string, node code, HQ URL; other keys kept) and stores the sync token with DPAPI. Secrets never reach
+/// connection string, node code, HQ URL, MySQL service name; other keys kept) and stores the sync token with DPAPI. Secrets never reach
 /// the log or the result file.
 /// </summary>
 public sealed class StoreConfigurator(HttpClient http)
@@ -109,6 +109,8 @@ public sealed class StoreConfigurator(HttpClient http)
         Section(root, "ConnectionStrings")["Pos"] = connectionString;
         Section(root, "Node")["Code"] = input.NodeCode;
         Section(root, "Sync")["HqUrl"] = input.HqUrl;
+        if (input.MysqlService is { } service)
+            Section(root, "Install")["MySqlService"] = service;          // read by install-service.ps1 on a reinstall
         ServiceHosting.EnsureFolder(Path.GetDirectoryName(Path.GetFullPath(path))!, restrict: OperatingSystem.IsWindows() && ServiceHosting.IsElevated);
         var temp = path + ".tmp";
         File.WriteAllText(temp, root.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));

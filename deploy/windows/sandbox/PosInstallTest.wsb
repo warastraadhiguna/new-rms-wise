@@ -1,0 +1,28 @@
+<!--
+  Windows Sandbox for testing the store installer (docs/install-test.md). Needs Windows 10/11 Pro, Enterprise or
+  Education with the "Windows Sandbox" feature. Both host folders are READ-ONLY inside the sandbox:
+    C:\Installer  = artifacts\installer   (PosTokoSetup-<version>.exe, built by deploy\windows\build-installer.ps1)
+    C:\TestTools  = deploy\windows\sandbox (setup-mysql.ps1)
+  HostFolder must be an absolute path: adjust both if the repository is elsewhere.
+-->
+<Configuration>
+  <VGpu>Disable</VGpu>
+  <Networking>Enable</Networking>
+  <MemoryInMB>6144</MemoryInMB>
+  <ClipboardRedirection>Enable</ClipboardRedirection>
+  <MappedFolders>
+    <MappedFolder>
+      <HostFolder>C:\angling\POS Dekstop New RMS\pos\pos\artifacts\installer</HostFolder>
+      <SandboxFolder>C:\Installer</SandboxFolder>
+      <ReadOnly>true</ReadOnly>
+    </MappedFolder>
+    <MappedFolder>
+      <HostFolder>C:\angling\POS Dekstop New RMS\pos\pos\deploy\windows\sandbox</HostFolder>
+      <SandboxFolder>C:\TestTools</SandboxFolder>
+      <ReadOnly>true</ReadOnly>
+    </MappedFolder>
+  </MappedFolders>
+  <LogonCommand>
+    <Command>explorer.exe C:\Installer</Command>
+  </LogonCommand>
+</Configuration>

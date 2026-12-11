@@ -22,9 +22,12 @@ public class StoreInstallTests
     {
         var input = StoreServerInput.Parse("""
             {"mysql_host":"localhost","mysql_port":3307,"mysql_user":"pos_app","mysql_password":"p\"w","database":"pos_tk01",
-             "node_code":"TK01","hq_url":"https://pusat.contoh.com","sync_token":"pos_xxxxxxxxxxxxxxxxxxxxxxxx"}
+             "node_code":"TK01","hq_url":"https://pusat.contoh.com","sync_token":"pos_xxxxxxxxxxxxxxxxxxxxxxxx","mysql_service":" MySQL84 "}
             """);
         Assert.Equal((3307, "p\"w", "TK01"), (input.MysqlPort, input.MysqlPassword, input.NodeCode));
+        Assert.Equal("MySQL84", input.Normalized().MysqlService);
+        Assert.Null((input with { MysqlService = " " }).Normalized().MysqlService);              // optional
+        Assert.Contains((input with { MysqlService = "MySQL 84; x" }).Problems(), p => p.Contains("layanan MySQL", StringComparison.Ordinal));
     }
 
     [Theory]

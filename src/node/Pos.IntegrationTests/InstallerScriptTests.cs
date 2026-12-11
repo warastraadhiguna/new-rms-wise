@@ -42,7 +42,7 @@ public class InstallerScriptTests
         foreach (var field in new[] { "Alamat MySQL:", "Port:", "User aplikasi:", "Password:", "Nama database:", "Kode node", "URL pusat", "Token sinkron" })
             Assert.Contains(field, Iss);
         // JSON keys = StoreServerInput (snake_case) read by "configure --input".
-        foreach (var key in new[] { "mysql_host", "mysql_port", "mysql_user", "mysql_password", "database", "node_code", "hq_url", "sync_token" })
+        foreach (var key in new[] { "mysql_host", "mysql_port", "mysql_user", "mysql_password", "database", "node_code", "hq_url", "sync_token", "mysql_service" })
             Assert.Contains($"'\"{key}\":'", Iss);
         Assert.Contains("ExtractTemporaryFiles('{tmp}\\nodecheck\\*')", Iss);
         Assert.Contains("Params := Params + ' --test-only'", Iss);
@@ -75,5 +75,22 @@ public class InstallerScriptTests
         Assert.Contains("Result := 'http://localhost:5080';", Iss);                 // the PC Server's own cashier app
         Assert.Contains("\"receipt_width\": 48", Iss);
         Assert.Equal(5081, ServerDiscovery.Port);
+    }
+
+    [Fact]
+    public void The_sandbox_maps_the_installer_output_read_only_and_installs_mysql_like_a_store()
+    {
+        var wsb = System.Xml.Linq.XDocument.Parse(ServiceHostingTests.Script(Path.Combine("sandbox", "PosInstallTest.wsb")));
+        var folders = wsb.Descendants("MappedFolder").ToList();
+        Assert.Equal(2, folders.Count);
+        Assert.All(folders, f => Assert.Equal("true", f.Element("ReadOnly")!.Value));
+        Assert.EndsWith(@"artifacts\installer", folders[0].Element("HostFolder")!.Value);
+        Assert.Equal(@"C:\Installer", folders[0].Element("SandboxFolder")!.Value);
+
+        var mysql = ServiceHostingTests.Script(Path.Combine("sandbox", "setup-mysql.ps1"));
+        foreach (var setting in new[] { "default-storage-engine=InnoDB", "character-set-server=utf8mb4", "default-time-zone='+00:00'", "--install MySQL84" })
+            Assert.Contains(setting, mysql);
+        Assert.Contains(@"C:\Program Files\MySQL\MySQL Server 8.4", mysql);      // where the backup looks for mysqldump
+        Assert.Contains("[string]$Version = \"8.4.13\"", mysql);                                  // latest 8.4, like the HQ server
     }
 }

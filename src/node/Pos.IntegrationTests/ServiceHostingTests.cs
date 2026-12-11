@@ -93,6 +93,8 @@ public class ServiceHostingTests
         Assert.Equal(2, System.Text.RegularExpressions.Regex.Matches(script, "-Profile Private -RemoteAddress LocalSubnet").Count);
         Assert.Contains("@(\"keys\", \"config\", \"backups\", \"logs\")", script);
         Assert.Contains("POS Node Service discovery (LAN)", Script("uninstall-service.ps1"));
+        Assert.Contains(".Install.MySqlService", script);                               // a reinstall depends on MySQL again
+        Assert.Contains("config\\appsettings.Local.json", script);
         Assert.Contains("Remove-NetFirewallRule", Script("uninstall-service.ps1"));
     }
 }

@@ -117,7 +117,8 @@ begin
     '"database":' + JsonStr(MySqlPage.Values[4]) + ',' +
     '"node_code":' + JsonStr(NodePage.Values[0]) + ',' +
     '"hq_url":' + JsonStr(NodePage.Values[1]) + ',' +
-    '"sync_token":' + JsonStr(NodePage.Values[2]) + '}';
+    '"sync_token":' + JsonStr(NodePage.Values[2]) + ',' +
+    '"mysql_service":' + JsonStr(MySqlPage.Values[5]) + '}';
 end;
 
 { Runs "Pos.NodeService configure" with the wizard's values; the result file has ERROR:/WARNING: lines or OK. }
@@ -207,6 +208,7 @@ begin
   end;
 end;
 
+{ The MySQL service name: asked on the first install; later install-service.ps1 reads it from the saved settings. }
 { Upgrade: stop the running service so its files can be replaced. }
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 var

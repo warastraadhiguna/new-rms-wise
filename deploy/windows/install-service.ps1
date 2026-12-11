@@ -3,7 +3,9 @@
   calls it after copying the files. Safe to run again (upgrade): configuration, keys and data are kept.
 
   - Automatic (delayed) start; restart after a crash or a failed start (5 s, 10 s, 60 s; counter reset after a day).
-    -MySqlService makes it wait for that MySQL service.
+    -MySqlService makes it wait for that MySQL service; when omitted, the name saved by the installer
+    (%ProgramData%\PosNodeService\config\appsettings.Local.json, Install:MySqlService) is used, so a reinstall
+    restores the dependency.
   - %ProgramData%\PosNodeService\keys, \config and \backups: only SYSTEM and Administrators (DPAPI LocalMachine files,
     the installer's settings with the MySQL password, dumps).
   - Windows Firewall: inbound TCP on the Node Service port for the PRIVATE profile and the local subnet only
@@ -22,6 +24,14 @@ $ruleName = "POS Node Service (LAN)"
 $discoveryRule = "POS Node Service discovery (LAN)"
 $exe = Join-Path $InstallDir "Pos.NodeService.exe"
 if (-not (Test-Path $exe)) { throw "Pos.NodeService.exe not found in $InstallDir" }
+
+if (-not $MySqlService) {
+    $settings = Join-Path $env:ProgramData "$name\config\appsettings.Local.json"
+    if (Test-Path $settings) {
+        $saved = (Get-Content -Raw $settings | ConvertFrom-Json).Install.MySqlService
+        if ($saved) { $MySqlService = $saved }
+    }
+}
 
 $existing = Get-Service -Name $name -ErrorAction SilentlyContinue
 if ($existing) {

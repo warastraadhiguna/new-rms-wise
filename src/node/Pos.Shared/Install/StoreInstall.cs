@@ -7,12 +7,13 @@ using System.Text.RegularExpressions;
 namespace Pos.Shared.Install;
 
 /// <summary>
-/// What the "PC Server" installer page asks (Tugas 18c): MySQL connection, node code, HQ URL and sync token.
+/// What the "PC Server" installer page asks (Tugas 18c): MySQL connection, node code, HQ URL and sync token, and the
+/// Windows service name of MySQL (kept in the settings so a reinstall makes the Node Service depend on it again).
 /// The installer passes it as a JSON file (snake_case) to <c>Pos.NodeService configure</c>.
 /// </summary>
 public sealed record StoreServerInput(
     string MysqlHost, int MysqlPort, string MysqlUser, string MysqlPassword, string Database, string NodeCode, string HqUrl,
-    string SyncToken)
+    string SyncToken, string? MysqlService = null)
 {
     public const string TokenPrefix = "pos_";
 
@@ -26,7 +27,7 @@ public sealed record StoreServerInput(
     {
         MysqlHost = (MysqlHost ?? "").Trim(), MysqlUser = (MysqlUser ?? "").Trim(), Database = (Database ?? "").Trim(),
         NodeCode = (NodeCode ?? "").Trim().ToUpperInvariant(), HqUrl = (HqUrl ?? "").Trim().TrimEnd('/'), SyncToken = (SyncToken ?? "").Trim(),
-        MysqlPassword = MysqlPassword ?? "",
+        MysqlPassword = MysqlPassword ?? "", MysqlService = string.IsNullOrWhiteSpace(MysqlService) ? null : MysqlService.Trim(),
     };
 
     /// <summary>Every problem, in Indonesian (shown in the installer); empty = valid.</summary>
@@ -50,6 +51,8 @@ public sealed record StoreServerInput(
             problems.Add("URL pusat harus alamat http/https (misalnya https://pusat.contoh.com).");
         else if (hq.Scheme == "http" && !IsLocal(hq))
             problems.Add("URL pusat lewat internet wajib https.");
+        if (x.MysqlService is { } service && !Regex.IsMatch(service, "^[A-Za-z0-9_.-]{1,80}$"))
+            problems.Add("Nama layanan MySQL hanya huruf, angka, titik, garis bawah, dan tanda minus (misalnya MySQL84).");
         if (!x.SyncToken.StartsWith(TokenPrefix, StringComparison.Ordinal) || x.SyncToken.Length < TokenPrefix.Length + 20)
             problems.Add("Token sinkron diawali pos_ (salin dari pusat: Toko & Gudang → node → Buat token sinkron).");
         return problems;

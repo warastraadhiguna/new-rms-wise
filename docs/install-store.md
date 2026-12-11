@@ -10,7 +10,7 @@ Ada dua pilihan saat memasang:
 | **PC Kasir** | PC kasir/admin lainnya | aplikasi kasir saja |
 
 Program sudah *self-contained* (64-bit), jadi .NET tidak perlu dipasang terpisah. Yang perlu dipasang sendiri
-hanya MySQL 8.4 di PC Server.
+hanya MySQL 8.4 di PC Server (rilis 8.4 terbaru: **8.4.13 atau lebih baru**, sama seperti server pusat).
 
 > **Perangkat dipasang saat online.** Setiap PC (termasuk aplikasi kasir di PC Server) harus diaktivasi. Permintaan
 > aktivasi dikirim ke pusat dan disetujui admin pusat, jadi PC Server harus tersambung ke internet saat itu.
@@ -35,8 +35,9 @@ Siapkan juga di toko:
 
 ## 2. Memasang MySQL 8.4 di PC Server
 
-1. Unduh **MySQL Installer 8.4 LTS** (Windows). Pilih *Server only* lalu *Standalone MySQL Server*.
-   - Jalankan sebagai layanan Windows bernama `MySQL84`, otomatis start saat Windows menyala.
+1. Unduh **MySQL 8.4 LTS versi terbaru (8.4.13 atau lebih baru)** untuk Windows dari dev.mysql.com (MySQL Installer). Pilih *Server only* lalu *Standalone MySQL Server*.
+   - Jalankan sebagai layanan Windows bernama `MySQL84`, otomatis start saat Windows menyala. Nama ini diisi di
+     installer POS (disimpan, sehingga install ulang tetap membuat Node Service menunggu MySQL).
    - Port 3306. **Jangan** buka port ini di firewall, karena hanya Node Service di PC ini yang memakai MySQL.
    - Buat password root yang kuat, lalu simpan di tempat aman. Password root tidak dipakai POS.
 2. Tambahkan setting wajib di `C:\ProgramData\MySQL\MySQL Server 8.4\my.ini`, di bagian `[mysqld]`:

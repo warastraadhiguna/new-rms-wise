@@ -35,7 +35,7 @@ public sealed class StoreInstallTests(DatabaseFixture db) : IDisposable
     {
         var cs = new MySqlConnectionStringBuilder(db.ConnectionString);
         return new StoreServerInput(cs.Server, (int)cs.Port, cs.UserID, password ?? cs.Password, cs.Database, "tk01",
-            "http://127.0.0.1:8000", "pos_" + new string('t', 48));
+            "http://127.0.0.1:8000", "pos_" + new string('t', 48), "MySQL84");
     }
 
     private sealed class Hq(Func<HttpRequestMessage, HttpResponseMessage> answer) : HttpMessageHandler
@@ -82,8 +82,9 @@ public sealed class StoreInstallTests(DatabaseFixture db) : IDisposable
         var settings = new ConfigurationBuilder().AddJsonFile(SettingsPath).Build();
         Assert.Equal("TK01", settings["Node:Code"]);
         Assert.Equal("http://127.0.0.1:8000", settings["Sync:HqUrl"]);
+        Assert.Equal("MySQL84", settings["Install:MySqlService"]);                          // for install-service.ps1 on a reinstall
         Assert.Equal(@"D:\mysql\bin\mysqldump.exe", settings["Backup:MysqldumpPath"]);       // kept (upgrade / second run)
-        var written = new MySqlConnectionStringBuilder(settings.GetConnectionString("Pos"));
+        var written = new MySqlConnectionStringBuilder(settings.GetConnectionString("Pos")!);
         var expected = new MySqlConnectionStringBuilder(db.ConnectionString);
         Assert.Equal((expected.Database, expected.UserID, expected.Password), (written.Database, written.UserID, written.Password));
         Assert.Equal("pos_" + new string('t', 48), Tokens.Load());
