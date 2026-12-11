@@ -72,6 +72,8 @@ public sealed class DevSeeder(TransactionRunner runner, TimeProvider clock, ILog
             var seeded = await LoadAsync(connection, tx, nodeCode, created: true, ct);
             await PostOpeningStockAsync(connection, tx, seeded, ct);
             _logger.LogInformation("Dev seed created node {Node} with {Count} products and opening stock.", nodeCode, seeded.Products.Count);
+            foreach (var device in seeded.DeviceIds)
+                _logger.LogInformation("Dev device credential (Pos.Desktop --set-device-credential): {Credential}", DevDevices.DevCredential(device));
             return seeded;
         }, "Dev seed", cancellationToken);
 
@@ -129,6 +131,10 @@ public sealed class DevSeeder(TransactionRunner runner, TimeProvider clock, ILog
               (@d2, @node, 'Kasir PC 2', 'CASHIER_PC', 'DEV-PC-2', 'DEV', 'ACTIVE', @admin, UTC_TIMESTAMP(3)),
               (@d3, @node, 'Kasir PC 3', 'CASHIER_PC', 'DEV-PC-3', 'DEV', 'ACTIVE', @admin, UTC_TIMESTAMP(3))
             """, new { d1 = Id(), d2 = Id(), d3 = Id(), node, admin });
+        // Development PCs get predictable credentials (DevDevices.DevCredential), logged below.
+        foreach (var device in await c.QueryAsync<Guid>(new CommandDefinition(
+                     "SELECT id FROM devices WHERE node_id = @node ORDER BY fingerprint", new { node }, tx, cancellationToken: ct)))
+            await DevDevices.IssueDevCredentialAsync(c, tx, device, ct);
 
         var pcs = Id(); var box = Id(); var kg = Id();
         await Exec(

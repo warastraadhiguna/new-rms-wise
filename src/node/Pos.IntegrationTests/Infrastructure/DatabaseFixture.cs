@@ -61,6 +61,7 @@ public sealed class DatabaseFixture : IAsyncLifetime
             throw new InvalidOperationException($"Migration failed in {Migration.FailedScript}: {Migration.Error}");
 
         Seed = await new DevSeeder(new TransactionRunner(Factory), TimeProvider.System).SeedAsync("TK01");
+        DefaultDevice = await CreateDeviceAsync();
     }
 
     public Task DisposeAsync()
@@ -217,7 +218,10 @@ public sealed class DatabaseFixture : IAsyncLifetime
         return id;
     }
 
-    /// <summary>A fresh ACTIVE device of node TK01, so tests never share open shifts.</summary>
+    /// <summary>
+    /// A fresh device of node TK01 (so tests never share open shifts) with an issued credential
+    /// (<c>DevDevices.DevCredential(id)</c>, sent by ApiClient's <c>device:</c> argument).
+    /// </summary>
     public async Task<Guid> CreateDeviceAsync(string status = "ACTIVE", Guid? nodeId = null)
     {
         var id = Guid.CreateVersion7();
@@ -228,8 +232,12 @@ public sealed class DatabaseFixture : IAsyncLifetime
             VALUES (@id, @node, 'Test device', 'CASHIER_PC', @fingerprint, 'TEST', @status)
             """,
             new { id, node = nodeId ?? NodeId, fingerprint = "T-" + id.ToString("N"), status });
+        await DevDevices.IssueDevCredentialAsync(connection, null, id);
         return id;
     }
+
+    /// <summary>The device every NodeServiceFactory client sends unless a test passes its own (created at initialisation).</summary>
+    public Guid DefaultDevice { get; private set; }
 
     /// <summary>A freshly migrated, EMPTY pos_test (no seed), as a new node before init-from-hq. Call <see cref="InitializeAsync"/> after.</summary>
     public async Task EmptyAsync()

@@ -15,9 +15,6 @@ public static class ErrorMessages
     public static string Unreachable(string url) =>
         $"Node Service tidak dapat dihubungi di {url}. Pastikan komputer server toko menyala dan jaringan tersambung.";
 
-    public const string DeviceNotConfigured =
-        "ID perangkat belum diatur di file konfigurasi kasir. Hubungi admin toko.";
-
     public static string For(string? code, int status, string? detail, int? retryAfterSeconds) => code switch
     {
         "invalid_credentials" => "Username atau password salah.",
@@ -26,7 +23,13 @@ public static class ErrorMessages
         "user_inactive" => "Pengguna ini sudah tidak aktif. Hubungi admin toko.",
         "token_expired" or "unauthorized" => "Sesi login sudah berakhir. Silakan login kembali.",
         "forbidden" => "Anda tidak punya izin untuk tindakan ini.",
-        "device_required" or "device_not_allowed" => "Perangkat ini belum terdaftar atau belum aktif di toko ini. Hubungi admin.",
+        "device_not_activated" => "Perangkat ini belum diaktivasi. Lakukan Aktivasi Perangkat terlebih dahulu.",
+        "device_invalid" => "Kredensial perangkat ini tidak dikenal oleh server toko. Lakukan Aktivasi Perangkat ulang.",
+        "device_revoked" => "Perangkat ini sudah dicabut oleh pusat dan tidak bisa dipakai lagi. Hubungi admin pusat untuk aktivasi ulang.",
+        "device_not_active" => "Perangkat ini belum aktif di toko ini (menunggu persetujuan pusat atau ditolak). Hubungi admin pusat.",
+        "unknown_activation" => "Permintaan aktivasi tidak ditemukan di server toko. Kirim permintaan baru.",
+        "activation_exists" => "Permintaan aktivasi ini sudah ada. Kirim permintaan baru.",
+        "invalid_name" or "invalid_type" or "invalid_fingerprint" or "invalid_claim" => detail ?? "Data aktivasi tidak valid.",
         "shift_already_open" => "Perangkat ini masih punya shift terbuka.",
         "invalid_amount" => "Jumlah uang tidak valid.",
         "approval_rejected" => "Username atau password supervisor salah.",

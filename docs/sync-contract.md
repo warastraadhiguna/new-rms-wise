@@ -70,19 +70,21 @@ Documents and their tables (`payload.tables`, in this order; each row must belon
 
 | doc_type | tables |
 | --- | --- |
-| CASHIER_SHIFT (mutable, row_version) | devices (the shift's device), cashier_shifts |
+| CASHIER_SHIFT (mutable, row_version) | cashier_shifts |
 | SALE | sales, sale_lines, sale_payments, stock_ledger, loyalty_point_ledger |
 | SALE_VOID | sale_voids, stock_ledger, loyalty_point_ledger |
-| SALE_RETURN | devices (if any), sale_returns, sale_return_lines, stock_ledger, loyalty_point_ledger |
-| CART_CANCELLATION | devices, cart_cancellations, cart_cancellation_lines |
+| SALE_RETURN | sale_returns, sale_return_lines, stock_ledger, loyalty_point_ledger |
+| CART_CANCELLATION | cart_cancellations, cart_cancellation_lines |
+| DEVICE_ACTIVATION | device_activations (a PC's activation request; HQ answers with the devices row) |
 | LOCATION_TRANSFER | location_transfers, location_transfer_lines, stock_ledger |
 | STOCK_ADJUSTMENT | stock_adjustments, stock_adjustment_lines, stock_ledger |
 | STOCK_COUNT | stock_counts, stock_count_lines (submitted counts; no ledger) |
 | GOODS_RECEIPT | goods_receipts, goods_receipt_lines, stock_ledger (the PO must have been sent to this node and every line must be its line, else `foreign_po` for good) |
 
 Checks: the root row has `id = doc_id` and `node_id` = the token's node; lines point to the root (`sale_id`,
-`sale_return_id`, …); ledger rows have `doc_id = doc_id` and the node's `node_id`; a device row has the node's
-`node_id` and is the root's `device_id`. A row may not overwrite a row of another node or another document.
+`sale_return_id`, …); ledger rows have `doc_id = doc_id` and the node's `node_id`. Devices are HQ's master data
+(Tugas 18b): the node never pushes them; each node pulls only its own `devices` rows (ACTIVE, REJECTED, REVOKED,
+linked to the request by `activation_id`). A row may not overwrite a row of another node or another document.
 HQ stores the copies in the same tables (upsert) and records `inbound_documents` (one row per doc_id, highest
 row_version wins).
 

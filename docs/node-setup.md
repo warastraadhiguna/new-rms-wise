@@ -29,8 +29,15 @@ Sync contract: `docs/sync-contract.md`.
 4. Fill the database from HQ: `Pos.NodeService init-from-hq`. It migrates, refuses a database that already holds
    master data, pulls every master row page by page and marks the node initialized. Until then the node refuses to
    open shifts or save documents (503 `node_not_initialized`).
-5. Register each cashier PC: `Pos.NodeService add-device "Kasir PC 1"` prints the device id; put it in that PC's
-   desktop settings (`device_id`).
+5. Activate each cashier/admin PC **while the store is online** (activation needs HQ): open the cashier app on that
+   PC; the "Aktivasi Perangkat" screen asks for a name (e.g. "Kasir 1") and the type (PC Kasir / PC Admin) and sends
+   the request (with the PC's fingerprint) to the Node Service, which forwards it to HQ on the next sync. An HQ admin
+   (permission `device.manage`) approves it at Toko & Gudang → (node) → Perangkat. After the next sync, "Periksa
+   Status" on the PC receives the device credential once; it is kept with DPAPI (LocalMachine) in
+   `%ProgramData%\PosDesktop\device.dat`. Every request to the Node Service carries it (header
+   `X-Device-Credential`, login included); a PC without it only reaches the activation endpoints. A device revoked at
+   HQ is refused by the node right after the next sync ("Perangkat ini sudah dicabut oleh pusat …") and the app returns
+   to Aktivasi Perangkat. Store admins see the requests under Admin → Perangkat (`device.view`).
 6. Install and start the Windows service (as administrator):
    `deploy\windows\install-service.ps1 -InstallDir "C:\Program Files\PosNodeService" -MySqlService MySQL84`.
    Service "PosNodeService", delayed automatic start, restarted after a crash or a failed start (also when MySQL is
@@ -56,7 +63,8 @@ cannot be "joined" to HQ. Start over instead:
    `DROP DATABASE pos_dev; CREATE DATABASE pos_dev;` (or point `ConnectionStrings:Pos` at a new database).
 3. `appsettings.Local.json`: `"Sync": { "HqUrl": "http://127.0.0.1:8000" }` (where `php artisan serve` runs).
 4. `dotnet run --project src/node/Pos.NodeService -- set-sync-token pos_...`, then `-- init-from-hq`, then
-   `-- add-device "Kasir PC 1"` and put the id in the desktop settings.
+   activate the cashier PC (step 5 above). On a `*_dev` database only, `-- add-device "Kasir PC 1"` still registers a
+   device directly and prints a credential: `Pos.Desktop --set-device-credential <credential>` stores it on the PC.
 5. Log in with an HQ user (e.g. admin/admin123; cashiers made at HQ). Sales from now on reach HQ.
 
 Documents sold in the old `pos_dev` stay there; they belong to node ids HQ does not know and are not sent.

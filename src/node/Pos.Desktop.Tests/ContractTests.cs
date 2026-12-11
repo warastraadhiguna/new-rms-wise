@@ -17,7 +17,7 @@ public class ContractTests
 
     private NodeApiClient Client() => new(
         new HttpClient(_server) { BaseAddress = new Uri("http://kasir-server:5080/") },
-        _session, new DesktopSettings("http://kasir-server:5080/", Samples.DeviceId));
+        _session, new DesktopSettings("http://kasir-server:5080/"), Samples.Device());
 
     private static string Json(string name) => File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Contracts", name + ".json"));
 
@@ -205,7 +205,7 @@ public class ContractTests
         var closed = await Client().CloseShiftAsync(new CloseShiftRequest(id, 267500m, null));
 
         Assert.Equal($"/api/v1/shifts/{id}/closing", _server.Requests[0].Request.RequestUri!.PathAndQuery);
-        Assert.Equal(Samples.DeviceId.ToString(), _server.Requests[0].Request.Headers.GetValues(NodeApiClient.DeviceHeader).Single());
+        Assert.Equal(Samples.Credential, _server.Requests[0].Request.Headers.GetValues(NodeApiClient.DeviceHeader).Single());
         Assert.True(blind.BlindCount);
         Assert.False(blind.HasFigures);
         Assert.Null(blind.Totals);

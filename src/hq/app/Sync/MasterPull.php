@@ -35,6 +35,7 @@ final class MasterPull
                     ->where('version', '<=', $safe)
                     ->when(in_array($table, SyncSchema::BRANCH_FILTERED, true),
                         fn ($q) => $q->where(fn ($w) => $w->whereNull('branch_id')->orWhere('branch_id', $node->branchId)))
+                    ->when($table === 'devices', fn ($q) => $q->where('node_id', $node->id))
                     ->when($table === 'purchase_orders', fn ($q) => $q->where('target_node_id', $node->id)->whereNotNull('sent_at'))
                     ->when($table === 'purchase_order_lines', fn ($q) => $q->whereIn('purchase_order_id', $sentHere()))
                     ->when($table === 'stock_count_approvals', fn ($q) => $q->whereIn('stock_count_id',

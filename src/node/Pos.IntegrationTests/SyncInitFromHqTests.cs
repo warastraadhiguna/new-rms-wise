@@ -69,11 +69,11 @@ public class SyncInitFromHqTests(DatabaseFixture db)
             }
             Assert.Contains("already initialized", (await factory.Services.GetRequiredService<NodeInitializer>().RunAsync(CancellationToken.None)).Message);
 
-            // After: a cashier PC is registered (add-device), the HQ cashier sells HQ's product; the sale reaches HQ.
+            // After: a cashier PC is activated (dev credential), the HQ cashier sells HQ's product; the sale reaches HQ.
             var device = await AddDeviceAsync(Guid.Parse(node));
             var (opened, shift) = await client.PostAsync("/api/v1/shifts/open", new { OpeningCash = 0m }, token, device);
             Assert.Equal(HttpStatusCode.Created, opened);
-            var (_, found) = await client.GetAsync("/api/v1/products/search?q=8990001", token);
+            var (_, found) = await client.GetAsync("/api/v1/products/search?q=8990001", token, device);
             Assert.Equal(4000m, found[0].Dec("price"));
             var sale = Guid.CreateVersion7();
             var (sold, _) = await client.PostAsync("/api/v1/sales", new
@@ -105,6 +105,7 @@ public class SyncInitFromHqTests(DatabaseFixture db)
             INSERT INTO devices (id, node_id, name, type, fingerprint, public_key, status)
             VALUES (@id, @node, 'Kasir PC 1', 'CASHIER_PC', @fingerprint, '', 'ACTIVE')
             """, new { id, node, fingerprint = "T-" + id.ToString("N") });
+        await Pos.NodeService.Dev.DevDevices.IssueDevCredentialAsync(c, null, id);
         return id;
     }
 }

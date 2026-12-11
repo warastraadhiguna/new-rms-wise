@@ -13,7 +13,10 @@ public class NodeApiClientTests
     private NodeApiClient Client() => new(
         new HttpClient(_server) { BaseAddress = new Uri("http://kasir-server:5080/") },
         _session,
-        new DesktopSettings("http://kasir-server:5080/", Samples.DeviceId));
+        new DesktopSettings("http://kasir-server:5080/"),
+        _device);
+
+    private readonly DeviceState _device = Samples.Device();
 
     private const string LoginJson = """
         {"access_token":"jwt-abc","token_type":"Bearer","expires_at":"2026-11-20T15:00:00.000Z",
@@ -49,7 +52,7 @@ public class NodeApiClientTests
     }
 
     [Fact]
-    public async Task Requests_carry_the_token_and_the_device_id()
+    public async Task Requests_carry_the_token_and_the_device_credential()
     {
         _session.SetLogin(Samples.Login());
         _server.Reply(HttpStatusCode.OK, ShiftJson);
@@ -59,7 +62,8 @@ public class NodeApiClientTests
         var request = Assert.Single(_server.Requests).Request;
         Assert.Equal("Bearer", request.Headers.Authorization!.Scheme);
         Assert.Equal("jwt-token", request.Headers.Authorization.Parameter);
-        Assert.Equal(Samples.DeviceId.ToString(), Assert.Single(request.Headers.GetValues("X-Device-Id")));
+        Assert.Equal(Samples.Credential, Assert.Single(request.Headers.GetValues("X-Device-Credential")));
+        Assert.False(request.Headers.Contains("X-Device-Id"));
     }
 
     [Fact]
@@ -88,7 +92,7 @@ public class NodeApiClientTests
     [Theory]
     [InlineData(HttpStatusCode.Unauthorized, "invalid_credentials", "Username atau password salah.")]
     [InlineData(HttpStatusCode.Forbidden, "no_access_to_node", "Pengguna ini tidak punya akses ke toko ini.")]
-    [InlineData(HttpStatusCode.Forbidden, "device_not_allowed", "Perangkat ini belum terdaftar atau belum aktif di toko ini. Hubungi admin.")]
+    [InlineData(HttpStatusCode.Forbidden, "device_not_active", "Perangkat ini belum aktif di toko ini (menunggu persetujuan pusat atau ditolak). Hubungi admin pusat.")]
     [InlineData(HttpStatusCode.Unauthorized, "token_expired", "Sesi login sudah berakhir. Silakan login kembali.")]
     public async Task Problem_codes_become_indonesian_messages(HttpStatusCode status, string code, string message)
     {
@@ -148,15 +152,65 @@ public class NodeApiClientTests
     }
 
     [Fact]
-    public async Task Missing_device_id_is_reported_before_calling_the_server()
+    public async Task Even_the_login_carries_the_credential()
     {
+        _server.Reply(HttpStatusCode.OK, LoginJson);
+
+        await Client().LoginAsync("kasir1", "rahasia");
+
+        Assert.Equal(Samples.Credential, Assert.Single(_server.Requests).Request.Headers.GetValues("X-Device-Credential").Single());
+    }
+
+    [Fact]
+    public async Task Activation_requests_go_without_a_credential()
+    {
+        var store = new MemoryDeviceStore();
         var client = new NodeApiClient(new HttpClient(_server) { BaseAddress = new Uri("http://kasir-server:5080/") },
-            _session, new DesktopSettings("http://kasir-server:5080/", null));
+            _session, new DesktopSettings("http://kasir-server:5080/"), new DeviceState(store));
+        var id = Guid.CreateVersion7();
+        _server.Reply(HttpStatusCode.OK, $$"""
+            {"id":"{{id}}","name":"Kasir 1","type":"CASHIER_PC","status":"PENDING","status_text":"Menunggu persetujuan pusat",
+             "device_id":null,"notes":null,"credential":null,"credential_issued":false,"requested_at":"2026-12-11T01:00:00.000Z"}
+            """);
+
+        var status = await client.RequestActivationAsync(new DeviceActivationRequest(id, "Kasir 1", "CASHIER_PC", new string('a', 64),
+            new string('b', 64), "KASIR-01", "1.0.0"));
+
+        var (request, body) = Assert.Single(_server.Requests);
+        Assert.Equal("/api/v1/device-activations", request.RequestUri!.AbsolutePath);
+        Assert.False(request.Headers.Contains("X-Device-Credential"));
+        Assert.Contains("\"claim_hash\":\"" + new string('b', 64) + "\"", body);
+        Assert.Equal("PENDING", status.Status);
+    }
+
+    [Theory]
+    [InlineData("device_revoked", 403, "dicabut oleh pusat")]
+    [InlineData("device_invalid", 401, "tidak dikenal")]
+    [InlineData("device_not_activated", 401, "belum diaktivasi")]
+    public async Task A_refused_device_forgets_its_credential_and_tells_the_app(string code, int status, string message)
+    {
         _session.SetLogin(Samples.Login());
+        var rejected = 0;
+        _device.Rejected += (_, _) => rejected++;
+        _server.Reply((HttpStatusCode)status, $$"""{"code":"{{code}}","detail":"x"}""");
 
-        var ex = await Assert.ThrowsAsync<NodeApiException>(() => client.GetCurrentShiftAsync());
+        var ex = await Assert.ThrowsAsync<NodeApiException>(() => Client().GetCurrentShiftAsync());
 
-        Assert.Equal("device_not_configured", ex.Code);
-        Assert.Empty(_server.Requests);
+        Assert.Equal(code, ex.Code);
+        Assert.Contains(message, ex.Message);
+        Assert.Equal(1, rejected);
+        Assert.False(_device.IsActivated);
+        Assert.Equal(ex.Message, _device.RejectionMessage);
+    }
+
+    [Fact]
+    public async Task Other_errors_keep_the_credential()
+    {
+        _server.Reply(HttpStatusCode.Unauthorized, """{"code":"invalid_credentials"}""");
+
+        await Assert.ThrowsAsync<NodeApiException>(() => Client().LoginAsync("kasir1", "salah"));
+
+        Assert.True(_device.IsActivated);
+        Assert.Null(_device.RejectionMessage);
     }
 }

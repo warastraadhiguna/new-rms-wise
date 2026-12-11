@@ -6,6 +6,7 @@ using Pos.NodeService.Data;
 using Pos.NodeService.Sales;
 using Pos.NodeService.Shifts;
 using Pos.NodeService.Dev;
+using Pos.NodeService.Devices;
 using Pos.NodeService.Health;
 using Pos.NodeService.Hosting;
 using Pos.NodeService.Operations;
@@ -55,6 +56,7 @@ builder.Services.AddSingleton(sp => new NodeIdentity(
     sp.GetRequiredService<IConfiguration>()["Node:Code"] ?? ""));
 builder.Services.AddSingleton<TransactionRunner>();
 builder.Services.AddSingleton(sp => new StockPostingService(sp.GetRequiredService<TransactionRunner>()));
+builder.Services.AddSingleton<DeviceActivationService>();
 builder.Services.AddSingleton<StockIntegrityStatus>();
 builder.Services.AddSingleton<StockIntegrityService>();
 builder.Services.AddSingleton<StockQueryService>();
@@ -235,21 +237,20 @@ if (args.Contains("init-from-hq"))
     return result.Success ? 0 : 1;
 }
 
-// `add-device "<name>"`: registers an active cashier PC of this node and prints its id (put it in the PC's settings).
+// `add-device "<name>"` (DEVELOPMENT ONLY, databases *_dev): an active cashier PC without asking HQ; prints its credential
+// (desktop: `Pos.Desktop --set-device-credential <credential>`). Real PCs are activated through HQ (Tugas 18b).
 if (args.Length > 0 && args[0] == "add-device")
 {
-    var name = args.Length > 1 ? string.Join(' ', args.Skip(1)) : "Kasir PC";
-    var node = await app.Services.GetRequiredService<NodeIdentity>().GetAsync();
-    var deviceId = Guid.CreateVersion7();
-    await using (var c = await app.Services.GetRequiredService<DbConnectionFactory>().OpenAsync())
+    var database = new MySqlConnectionStringBuilder(PosConnectionString(app.Configuration)).Database;
+    if (!database.EndsWith("_dev", StringComparison.OrdinalIgnoreCase))
     {
-        await Dapper.SqlMapper.ExecuteAsync(c,
-            """
-            INSERT INTO devices (id, node_id, name, type, fingerprint, public_key, status, approved_at)
-            VALUES (@deviceId, @nodeId, @name, 'CASHIER_PC', @fingerprint, '', 'ACTIVE', UTC_TIMESTAMP(3))
-            """, new { deviceId, nodeId = node.Id, name, fingerprint = "MANUAL-" + deviceId.ToString("N") });
+        startupLog.LogCritical("add-device refused: database '{Database}' does not end with '_dev'. Activate the PC from the cashier app; HQ approves it.", database);
+        return 1;
     }
-    startupLog.LogInformation("Device \"{Name}\" registered for node {Node}: device id {DeviceId}.", name, node.Code, deviceId);
+    var name = args.Length > 1 ? string.Join(' ', args.Skip(1)) : "Kasir PC";
+    var credential = await DevDevices.AddAsync(app.Services.GetRequiredService<DbConnectionFactory>(),
+        await app.Services.GetRequiredService<NodeIdentity>().GetAsync(), name);
+    startupLog.LogInformation("Device \"{Name}\" registered (development). Credential: {Credential}", name, credential);
     return 0;
 }
 

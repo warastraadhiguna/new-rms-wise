@@ -9,7 +9,7 @@ final class SyncSchema
 {
     /** HQ-owned master data and HQ documents for nodes (Part B: purchase orders, sent ones only), in an order that is safe for foreign keys (docs/sync-contract.md). */
     public const MASTER_TABLES = [
-        'entities', 'branches', 'nodes', 'locations', 'roles', 'users', 'user_roles', 'units', 'categories', 'brands',
+        'entities', 'branches', 'nodes', 'locations', 'roles', 'users', 'user_roles', 'devices', 'units', 'categories', 'brands',
         'products', 'product_units', 'product_barcodes', 'prices', 'promotions', 'contacts', 'sales_reps',
         'supplier_products', 'payment_methods', 'reasons', 'expense_types', 'settings',
         'purchase_orders', 'purchase_order_lines', 'stock_count_approvals',

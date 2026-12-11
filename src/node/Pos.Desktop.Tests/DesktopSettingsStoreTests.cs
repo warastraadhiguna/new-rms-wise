@@ -28,11 +28,12 @@ public class DesktopSettingsStoreTests : IDisposable
         Assert.Null(result.Settings);
         Assert.True(File.Exists(PathName));
         Assert.Contains(PathName, result.Error);
-        Assert.Contains("device_id", File.ReadAllText(PathName));
+        Assert.Contains("node_service_url", File.ReadAllText(PathName));
+        Assert.DoesNotContain("device_id", File.ReadAllText(PathName));      // the device is activated, not configured
     }
 
     [Fact]
-    public void Valid_file_is_read()
+    public void Valid_file_is_read_and_an_old_device_id_is_ignored()
     {
         Directory.CreateDirectory(_dir);
         File.WriteAllText(PathName, """{"node_service_url":"http://192.168.1.10:5080","device_id":"01930000-0000-7000-8000-0000000000d1"}""");
@@ -41,7 +42,6 @@ public class DesktopSettingsStoreTests : IDisposable
 
         Assert.Null(result.Error);
         Assert.Equal("http://192.168.1.10:5080/", result.Settings!.NodeServiceUrl);
-        Assert.Equal(Guid.Parse("01930000-0000-7000-8000-0000000000d1"), result.Settings.DeviceId);
     }
 
     [Fact]
@@ -86,8 +86,6 @@ public class DesktopSettingsStoreTests : IDisposable
     [InlineData("""{"node_service_url":"http://localhost:5080","device_id":"01930000-0000-7000-8000-0000000000d1","receipt_width":"lebar"}""", "receipt_width")]
     [InlineData("""{"node_service_url":"","device_id":"01930000-0000-7000-8000-0000000000d1"}""", "node_service_url")]
     [InlineData("""{"node_service_url":"bukan url","device_id":"01930000-0000-7000-8000-0000000000d1"}""", "node_service_url")]
-    [InlineData("""{"node_service_url":"http://localhost:5080","device_id":""}""", "device_id")]
-    [InlineData("""{"node_service_url":"http://localhost:5080","device_id":"abc"}""", "device_id")]
     [InlineData("not json", "tidak dapat dibaca")]
     public void Invalid_values_are_explained(string json, string mentioned)
     {

@@ -53,6 +53,9 @@
         <DataTemplate DataType="{x:Type vm:FailedSyncViewModel}">
             <views:FailedSyncView />
         </DataTemplate>
+        <DataTemplate DataType="{x:Type vm:DeviceListViewModel}">
+            <views:DeviceListView />
+        </DataTemplate>
     </Window.Resources>
 
     <DockPanel>
@@ -99,8 +102,11 @@
                 <MenuItem x:Name="StockCardMenuItem" Header="Kartu Stok" Command="{Binding OpenStockCardCommand}" />
             </MenuItem>
             <MenuItem x:Name="AdminMenu" Header="_Admin"
-                      Visibility="{Binding CanManageSync, Converter={StaticResource BoolToVisibility}}">
-                <MenuItem x:Name="FailedSyncMenuItem" Header="Dokumen Gagal Sinkron" Command="{Binding OpenFailedSyncCommand}" />
+                      Visibility="{Binding CanUseAdminMenu, Converter={StaticResource BoolToVisibility}}">
+                <MenuItem x:Name="FailedSyncMenuItem" Header="Dokumen Gagal Sinkron" Command="{Binding OpenFailedSyncCommand}"
+                          Visibility="{Binding CanManageSync, Converter={StaticResource BoolToVisibility}}" />
+                <MenuItem x:Name="DevicesMenuItem" Header="Perangkat" Command="{Binding OpenDevicesCommand}"
+                          Visibility="{Binding CanViewDevices, Converter={StaticResource BoolToVisibility}}" />
             </MenuItem>
         </Menu>
 

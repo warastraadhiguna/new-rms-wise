@@ -173,8 +173,8 @@ public class ShiftCloseApiTests(DatabaseFixture db) : IAsyncLifetime
             new { type = SyncDocTypes.CashierShift, shift });
         using var outbox = JsonDocument.Parse(payload);
         var tables = outbox.RootElement.GetProperty("tables").EnumerateArray().ToList();
-        Assert.Equal(["devices", "cashier_shifts"], tables.Select(t => t.Str("table")));
-        var stored = tables[1].GetProperty("rows")[0];
+        Assert.Equal(["cashier_shifts"], tables.Select(t => t.Str("table")));         // devices are HQ's rows (18b)
+        var stored = tables[0].GetProperty("rows")[0];
         Assert.Equal(40000m, stored.Dec("cash_sales"));
         Assert.Equal("CLOSED", stored.Str("status"));
         Assert.Equal(2, stored.GetProperty("row_version").GetInt32());

@@ -1,5 +1,5 @@
-import { Head, router, useForm, usePage } from '@inertiajs/react';
-import { KeyRound, Pencil, Plus } from 'lucide-react';
+import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
+import { KeyRound, MonitorSmartphone, Pencil, Plus } from 'lucide-react';
 import type { FormEvent } from 'react';
 import { useState } from 'react';
 import { ConfirmDelete, Field, PageHeader } from '@/components/master-data';
@@ -23,6 +23,7 @@ import {
     TableHeader,
     TableRow,
 } from '@/components/ui/table';
+import type { Auth } from '@/types';
 
 type Location = {
     id: string;
@@ -288,6 +289,9 @@ export default function NodePage({
     syncToken,
 }: Props) {
     const base = `${LIST}/${node.id}`;
+    const { auth } = usePage<{ auth: Auth }>().props;
+    const can = (p: string) =>
+        auth.permissions.includes('*') || auth.permissions.includes(p);
     const [editing, setEditing] = useState<{
         location: Location | null;
     } | null>(null);
@@ -306,12 +310,25 @@ export default function NodePage({
                         .filter(Boolean)
                         .join(' · ')}
                     actions={
-                        <Button
-                            onClick={() => setEditing({ location: null })}
-                            data-test="add-button"
-                        >
-                            <Plus className="size-4" /> Tambah Lokasi
-                        </Button>
+                        <div className="flex gap-2">
+                            {node.type !== 'HQ' && can('device.manage') && (
+                                <Button variant="outline" asChild>
+                                    <Link
+                                        href={`${base}/devices`}
+                                        data-test="devices-link"
+                                    >
+                                        <MonitorSmartphone className="size-4" />{' '}
+                                        Perangkat
+                                    </Link>
+                                </Button>
+                            )}
+                            <Button
+                                onClick={() => setEditing({ location: null })}
+                                data-test="add-button"
+                            >
+                                <Plus className="size-4" /> Tambah Lokasi
+                            </Button>
+                        </div>
                     }
                 />
                 {node.type !== 'HQ' && (

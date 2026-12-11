@@ -22,12 +22,11 @@ it('refuses a document with a master row HQ does not know yet as retryable, nami
         ->and(DB::table('sync_rejections')->where('node_id', $node->id)->count())->toBe(0);       // not a permanent failure
 });
 
-it('refuses a sale on a device HQ does not know (not in the document) as retryable', function () {
+it('refuses a shift on a device HQ does not know as retryable', function () {
     $node = syncNode();
     $cashier = makeUser()->id;
-    $shift = shiftDoc($node, id7(), id7(), $cashier);
-    $device = $shift['payload']['tables'][1]['rows'][0]['device_id'];
-    array_shift($shift['payload']['tables']);                     // the device row is missing from the document
+    $device = id7();
+    $shift = shiftDoc($node, id7(), $device, $cashier, deviceAtHq: false);
 
     $result = push($node, [$shift])->json('results.0');
 
@@ -40,7 +39,7 @@ it('keeps permanent refusals once per document, counts attempts and closes them 
     $other = syncNode();
     $cashier = makeUser()->id;
     $doc = shiftDoc($node, id7(), id7(), $cashier);
-    $doc['payload']['tables'][1]['rows'][0]['node_id'] = $other->id;            // claims another node
+    $doc['payload']['tables'][0]['rows'][0]['node_id'] = $other->id;            // claims another node
 
     push($node, [$doc])->assertJsonPath('results.0.code', 'foreign_node');
     push($node, [$doc])->assertJsonPath('results.0.code', 'foreign_node');
@@ -55,7 +54,7 @@ it('keeps permanent refusals once per document, counts attempts and closes them 
         ->and($row->resolved_at)->toBeNull();
 
     // Fixed at the node and sent again: accepted, the refusal closes by itself.
-    $doc['payload']['tables'][1]['rows'][0]['node_id'] = $node->id;
+    $doc['payload']['tables'][0]['rows'][0]['node_id'] = $node->id;
     push($node, [$doc])->assertJsonPath('results.0.status', 'accepted');
     $closed = DB::table('sync_rejections')->where('id', $row->id)->first();
     expect($closed->resolution)->toBe('ACCEPTED_LATER')->and($closed->resolved_at)->not->toBeNull();

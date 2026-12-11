@@ -130,6 +130,33 @@ public sealed class FakeNodeApi : INodeApi
 
     public List<FailedOutboxItem> FailedOutbox { get; } = [];
 
+    /// <summary>Aktivasi Perangkat: answers of the node (default: pending).</summary>
+    public Func<DeviceActivationRequest, DeviceActivationStatus>? OnRequestActivation { get; set; }
+    public Func<Guid, string, DeviceActivationStatus>? OnCheckActivation { get; set; }
+    public List<DeviceActivationRequest> ActivationRequests { get; } = [];
+    public List<DeviceActivationItem> DeviceActivations { get; } = [];
+
+    public Task<DeviceActivationStatus> RequestActivationAsync(DeviceActivationRequest request, CancellationToken ct = default)
+    {
+        Calls.Add($"request-activation:{request.Name}");
+        ActivationRequests.Add(request);
+        return Task.FromResult((OnRequestActivation ?? (r => new DeviceActivationStatus(r.Id, r.Name, r.Type, "PENDING",
+            "Menunggu persetujuan pusat", null, null, null, false, DateTime.UtcNow)))(request));
+    }
+
+    public Task<DeviceActivationStatus> CheckActivationAsync(Guid id, string claim, CancellationToken ct = default)
+    {
+        Calls.Add($"check-activation:{id}");
+        return Task.FromResult((OnCheckActivation ?? ((i, _) => new DeviceActivationStatus(i, "Kasir 1", "CASHIER_PC", "PENDING",
+            "Menunggu persetujuan pusat", null, null, null, false, DateTime.UtcNow)))(id, claim));
+    }
+
+    public Task<IReadOnlyList<DeviceActivationItem>> GetDeviceActivationsAsync(CancellationToken ct = default)
+    {
+        Calls.Add("device-activations");
+        return Task.FromResult<IReadOnlyList<DeviceActivationItem>>(DeviceActivations.ToList());
+    }
+
     public Task<IReadOnlyList<FailedOutboxItem>> GetFailedOutboxAsync(CancellationToken ct = default)
     {
         Calls.Add("failed-outbox");
@@ -768,6 +795,22 @@ public sealed class FakeNavigator : INavigator
     public void ShowLogin() => Shown.Add("login");
     public void ShowOpenShift() => Shown.Add("open-shift");
     public void ShowMain() => Shown.Add("main");
+    public void ShowActivation() => Shown.Add("activation");
+}
+
+/// <summary>The device credential/pending activation in memory (the app uses DPAPI in %ProgramData%).</summary>
+public sealed class MemoryDeviceStore(DeviceIdentityData? initial = null) : IDeviceStore
+{
+    public DeviceIdentityData Data { get; private set; } = initial ?? DeviceIdentityData.Empty;
+    public int Saves { get; private set; }
+
+    public DeviceIdentityData Load() => Data;
+
+    public void Save(DeviceIdentityData data)
+    {
+        Data = data;
+        Saves++;
+    }
 }
 
 public static class Samples
@@ -775,6 +818,14 @@ public static class Samples
     public static readonly Guid UserId = Guid.Parse("01930000-0000-7000-8000-000000000001");
     public static readonly Guid OtherUserId = Guid.Parse("01930000-0000-7000-8000-000000000002");
     public static readonly Guid DeviceId = Guid.Parse("01930000-0000-7000-8000-0000000000d1");
+
+    /// <summary>This PC's credential as the Node Service issues it ("&lt;device id&gt;.&lt;secret&gt;").</summary>
+    public static readonly string Credential =
+        Pos.Shared.Devices.DeviceActivationRules.Credential(DeviceId, "c2VjcmV0LXNlY3JldC1zZWNyZXQtc2VjcmV0LXNlY3JldA");
+
+    /// <summary>An activated PC (or not, with <paramref name="credential"/> null).</summary>
+    public static DeviceState Device(string? credential = "") =>
+        new(new MemoryDeviceStore(new DeviceIdentityData(credential == "" ? Credential : credential, null)));
 
     public static LoginResult Login(Guid? userId = null) => new(
         "jwt-token", new DateTime(2026, 11, 20, 15, 0, 0, DateTimeKind.Utc),

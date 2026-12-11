@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Mvc;
 using Pos.NodeService.Auth;
 using Pos.NodeService.Catalog;
 using Pos.NodeService.Customers;
+using Pos.NodeService.Devices;
 using Pos.NodeService.Sales;
 using Pos.NodeService.Shifts;
 using Pos.NodeService.Nodes;
@@ -17,7 +18,19 @@ public static class ApiEndpoints
 {
     public static IEndpointRouteBuilder MapApiV1(this IEndpointRouteBuilder app)
     {
-        var api = app.MapGroup("/api/v1").AddEndpointFilter<ApiExceptionFilter>();
+        // Device activation (Tugas 18b): the only calls without a device credential (the PC has none yet).
+        var activation = app.MapGroup("/api/v1/device-activations").AddEndpointFilter<ApiExceptionFilter>();
+        activation.MapPost("", (DeviceActivationRequest request, DeviceActivationService service, CancellationToken ct) =>
+            service.RequestAsync(request, ct));
+        activation.MapPost("/{id:guid}/check", (Guid id, DeviceActivationCheckRequest request, DeviceActivationService service, CancellationToken ct) =>
+            service.CheckAsync(id, request, ct));
+
+        // Everything else needs an activated device (X-Device-Credential) — login included.
+        var api = app.MapGroup("/api/v1").AddEndpointFilter<ApiExceptionFilter>().AddEndpointFilter<DeviceFilter>();
+
+        // Perangkat (store admin): this node's activation requests and HQ's decisions.
+        api.MapGet("/device-activations", (DeviceActivationService service, CancellationToken ct) => service.ListAsync(ct))
+            .RequireAuthorization(Permissions.DeviceView);
 
         var auth = api.MapGroup("/auth");
         auth.MapPost("/login", (LoginRequest request, AuthService service, CancellationToken ct) =>
@@ -29,8 +42,8 @@ public static class ApiEndpoints
                 service.ApproveAsync(request, user.UserId(), ct))
             .RequireAuthorization();
 
-        // The user comes from the token and the device from X-Device-Id, never from the request body.
-        var shifts = api.MapGroup("/shifts").AddEndpointFilter<DeviceFilter>();
+        // The user comes from the token and the device from its credential, never from the request body.
+        var shifts = api.MapGroup("/shifts");
         shifts.MapGet("/current", (ShiftService service, HttpContext http, CancellationToken ct) =>
                 service.GetCurrentAsync(DeviceFilter.DeviceId(http), ct))
             .RequireAuthorization();
@@ -56,7 +69,6 @@ public static class ApiEndpoints
                 var result = await service.CreateAsync(request, DeviceFilter.DeviceId(http), user.UserId(), permissions, ct);
                 return result.Replayed ? Results.Ok(result) : Results.Created($"/api/v1/sales/{result.Sale.Id}", result);
             })
-            .AddEndpointFilter<DeviceFilter>()
             .AddEndpointFilter<NodeInitializedFilter>()
             .RequireAuthorization(Permissions.SaleCreate);
 
@@ -69,7 +81,6 @@ public static class ApiEndpoints
                     ? Results.Ok(result.Cancellation)
                     : Results.Created($"/api/v1/cart-cancellations/{result.Cancellation.Id}", result.Cancellation);
             })
-            .AddEndpointFilter<DeviceFilter>()
             .AddEndpointFilter<NodeInitializedFilter>()
             .RequireAuthorization(Permissions.SaleCreate);
 
@@ -109,7 +120,6 @@ public static class ApiEndpoints
                     user.HasPermission(Permissions.SaleReturnLate), ct);
                 return result.Replayed ? Results.Ok(result.Return) : Results.Created($"/api/v1/returns/{result.Return.Id}", result.Return);
             })
-            .AddEndpointFilter<DeviceFilter>()
             .AddEndpointFilter<NodeInitializedFilter>()
             .RequireAuthorization(Permissions.SaleCreate);
         returns.MapGet("", async (DateOnly? from, DateOnly? to, SaleReturnService service, NodeIdentity nodeIdentity, TimeProvider clock,

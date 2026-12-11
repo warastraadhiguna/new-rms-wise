@@ -174,7 +174,7 @@ it('rejects documents and rows of another node, one document at a time', functio
 
     $foreign = shiftDoc($other, id7(), id7(), $cashier, outbox: 2);              // other node's document with my token
     $sneaky = shiftDoc($node, id7(), id7(), $cashier, outbox: 3);
-    $sneaky['payload']['tables'][1]['rows'][0]['node_id'] = $other->id;          // root row claims the other node
+    $sneaky['payload']['tables'][0]['rows'][0]['node_id'] = $other->id;          // root row claims the other node
 
     $results = push($node, [shiftDoc($node, $shift, $device, $cashier), $foreign, $sneaky, saleDoc($node, id7(), $shift, $cashier, $product, 4)])
         ->assertOk()->json('results');

@@ -1,0 +1,35 @@
+<Window x:Class="Pos.Desktop.Views.ActivationWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Aktivasi Perangkat" Width="480" SizeToContent="Height"
+        WindowStartupLocation="CenterScreen" ResizeMode="NoResize"
+        FocusManager.FocusedElement="{Binding ElementName=NameBox}">
+    <Window.Resources>
+        <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
+    </Window.Resources>
+
+    <StackPanel Margin="24">
+        <TextBlock Text="Aktivasi Perangkat" FontSize="22" FontWeight="SemiBold" Margin="0,0,0,8" />
+        <TextBlock TextWrapping="Wrap" Foreground="#555" Margin="0,0,0,16"
+                   Text="PC ini belum aktif di toko. Isi nama dan jenis perangkat lalu kirim permintaan; admin pusat menyetujuinya. Server toko harus tersambung ke internet." />
+
+        <TextBlock Text="Nama perangkat" />
+        <TextBox x:Name="NameBox" Text="{Binding DeviceName, UpdateSourceTrigger=PropertyChanged}"
+                 FontSize="16" Padding="6" Margin="0,4,0,12" MaxLength="100" />
+
+        <TextBlock Text="Jenis perangkat" />
+        <ComboBox x:Name="TypeBox" ItemsSource="{Binding Types}" SelectedItem="{Binding SelectedType}" DisplayMemberPath="Text"
+                  FontSize="16" Padding="6" Margin="0,4,0,12" />
+
+        <TextBlock x:Name="StatusText" Text="{Binding StatusMessage}" TextWrapping="Wrap" Margin="0,0,0,8" />
+        <TextBlock x:Name="ErrorText" Text="{Binding ErrorMessage}" Foreground="Firebrick" TextWrapping="Wrap" Margin="0,0,0,8" />
+
+        <Button x:Name="CheckButton" Content="Periksa Status" Command="{Binding CheckCommand}"
+                Visibility="{Binding HasPending, Converter={StaticResource BoolToVisibility}}"
+                FontSize="16" Padding="10,6" Margin="0,0,0,8" HorizontalAlignment="Stretch" />
+        <Button x:Name="SendButton" Content="Kirim Permintaan" Command="{Binding SendCommand}"
+                FontSize="16" Padding="10,6" HorizontalAlignment="Stretch" />
+        <TextBlock Text="Memproses..." Margin="0,8,0,0" HorizontalAlignment="Center"
+                   Visibility="{Binding IsBusy, Converter={StaticResource BoolToVisibility}}" />
+    </StackPanel>
+</Window>

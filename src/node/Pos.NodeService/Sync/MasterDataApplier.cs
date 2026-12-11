@@ -20,7 +20,7 @@ public sealed class MasterDataApplier(DbConnectionFactory connections)
     /// <summary>docs/sync-contract.md: FK-safe order of the master tables.</summary>
     public static readonly IReadOnlyList<string> TableOrder =
     [
-        "entities", "branches", "nodes", "locations", "roles", "users", "user_roles", "units", "categories", "brands",
+        "entities", "branches", "nodes", "locations", "roles", "users", "user_roles", "devices", "units", "categories", "brands",
         "products", "product_units", "product_barcodes", "prices", "promotions", "contacts", "sales_reps",
         "supplier_products", "payment_methods", "reasons", "expense_types", "settings",
         "purchase_orders", "purchase_order_lines", "stock_count_approvals",

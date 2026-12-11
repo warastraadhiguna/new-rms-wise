@@ -43,14 +43,30 @@ function cashMethod(): string
         ?? app(MasterDataWriter::class)->create('payment_methods', ['code' => 'CASH', 'name' => 'TUNAI', 'is_cash' => true], WriteContext::system()));
 }
 
-function shiftDoc(object $node, string $shift, string $device, string $cashier, int $rowVersion = 1, string $status = 'OPEN', int $outbox = 1): array
+/** HQ approves a PC of the node (Tugas 18b: devices are HQ's rows, never pushed by the node). Nothing when it exists. */
+function syncDevice(object $node, string $device): void
 {
+    if (DB::table('devices')->where('id', $device)->exists()) {
+        return;
+    }
+    $activation = id7();
+    DB::table('device_activations')->insert(['id' => $activation, 'node_id' => $node->id, 'name' => 'Kasir PC 1', 'type' => 'CASHIER_PC',
+        'fingerprint' => 'FP-'.$device, 'requested_at' => '2026-11-22 00:00:00.000']);
+    // The test picks the device id (the writer makes its own), so the row goes in directly.
+    DB::table('devices')->insert(['id' => $device, 'node_id' => $node->id, 'activation_id' => $activation, 'name' => 'Kasir PC 1',
+        'type' => 'CASHIER_PC', 'fingerprint' => 'FP-'.$device, 'public_key' => '', 'status' => 'ACTIVE', 'version' => 1]);
+}
+
+function shiftDoc(object $node, string $shift, string $device, string $cashier, int $rowVersion = 1, string $status = 'OPEN', int $outbox = 1, bool $deviceAtHq = true): array
+{
+    if ($deviceAtHq) {
+        syncDevice($node, $device);
+    }
+
     return [
         'outbox_id' => $outbox, 'doc_type' => 'CASHIER_SHIFT', 'doc_id' => $shift, 'row_version' => $rowVersion,
         'occurred_at' => '2026-11-22 01:00:00.000', 'app_version' => '1.0.0',
         'payload' => ['format' => 2, 'node_id' => $node->id, 'tables' => [
-            ['table' => 'devices', 'rows' => [['id' => $device, 'node_id' => $node->id, 'name' => 'Kasir PC 1', 'type' => 'CASHIER_PC',
-                'fingerprint' => 'FP-'.$device, 'public_key' => 'DEV', 'status' => 'ACTIVE']]],
             ['table' => 'cashier_shifts', 'rows' => [['id' => $shift, 'node_id' => $node->id, 'number' => 'SH-'.substr($shift, -8),
                 'device_id' => $device, 'cashier_id' => $cashier, 'opened_at' => '2026-11-22 01:00:00.000',
                 'closed_at' => $status === 'CLOSED' ? '2026-11-22 09:00:00.000' : null, 'opening_cash' => '100000.0000',

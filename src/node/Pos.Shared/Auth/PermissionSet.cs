@@ -52,6 +52,9 @@ public static class Permissions
     /// <summary>Supervisor: approve a Penyesuaian Stok above setting stock.adjust_approval_qty (or make one without asking).</summary>
     public const string StockAdjustApprove = "stock.adjust.approve";
 
+    /// <summary>Store admin: see this node's device activation requests and HQ's decisions (Perangkat).</summary>
+    public const string DeviceView = "device.view";
+
     /// <summary>Actions a supervisor can approve with a PIN.</summary>
     public static IReadOnlyList<string> ApprovalActions { get; } = [SaleLineDelete, SaleDiscountOverride, SaleVoid, SaleReturnLate, StockAdjustApprove];
 }

@@ -333,7 +333,8 @@ public class SyncEndToEndTests(DatabaseFixture db) : IAsyncLifetime
         Assert.NotNull(sales);
         Assert.Equal("4000.0000", sales!["total"]!.GetValue<string>());
         Assert.Equal(db.Seed.NodeId.ToString(), _hq.Documents[sale.ToString()]["payload"]!["node_id"]!.GetValue<string>());
-        Assert.Equal(device.ToString(), _hq.Row(shift.ToString(), "devices")!["id"]!.GetValue<string>());
+        Assert.Null(_hq.Row(shift.ToString(), "devices"));                        // HQ owns devices (18b): never sent
+        Assert.Equal(device.ToString(), _hq.Row(shift.ToString(), "cashier_shifts")!["device_id"]!.GetValue<string>());
         var answers = _hq.Answers.Select(a => a.DocId).ToList();
         Assert.True(answers.IndexOf(shift.ToString()) < answers.IndexOf(sale.ToString()), "the shift goes before its sale");
         Assert.NotEmpty(_hq.Heartbeats);

@@ -16,6 +16,9 @@ public static class SyncDocTypes
     public const string SaleReturn = "SALE_RETURN";
     public const string GoodsReceipt = "GOODS_RECEIPT";
     public const string StockCount = "STOCK_COUNT";
+
+    /// <summary>A PC asks to be activated (Tugas 18b); HQ answers with a devices row.</summary>
+    public const string DeviceActivation = "DEVICE_ACTIVATION";
 }
 
 /// <summary>

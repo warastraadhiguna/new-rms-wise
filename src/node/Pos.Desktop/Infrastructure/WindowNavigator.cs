@@ -15,6 +15,8 @@ public sealed class WindowNavigator(IServiceProvider services) : INavigator
 
     public void ShowMain() => Show<MainWindow, MainViewModel>();
 
+    public void ShowActivation() => Show<ActivationWindow, ActivationViewModel>();
+
     private void Show<TWindow, TViewModel>()
         where TWindow : Window
         where TViewModel : class

@@ -253,22 +253,42 @@ public class AuthApiTests(DatabaseFixture db) : IAsyncLifetime
     // ---- device header and identity from token -------------------------------------------------
 
     [DatabaseFact]
-    public async Task Device_header_is_required_and_must_be_an_active_device_of_this_node()
+    public async Task Every_request_needs_the_credential_of_an_active_device_of_this_node_and_the_plain_device_id_is_refused()
     {
         var token = db.CashierToken();
+        var device = await db.CreateDeviceAsync();
         var otherNodeDevice = await db.CreateDeviceAsync(nodeId: await db.CreateOtherNodeAsync());
+        using var bare = _factory.CreateClient();
+        bare.DefaultRequestHeaders.Remove(ApiClient.DeviceHeader);               // no default credential
 
-        var missing = await _client.PostAsync("/api/v1/shifts/open", new { OpeningCash = 0m }, token, device: null);
-        var unknown = await OpenShift(token, Guid.CreateVersion7());
-        var pending = await OpenShift(token, await db.CreateDeviceAsync(status: "PENDING"));
-        var foreign = await OpenShift(token, otherNodeDevice);
-
-        Assert.Equal((HttpStatusCode.BadRequest, "device_required"), (missing.Status, missing.Body.Str("code")));
-        Assert.All(new[] { unknown, pending, foreign }, r =>
+        async Task<(HttpStatusCode Status, string Code)> Send(params (string Name, string Value)[] headers)
         {
-            Assert.Equal(HttpStatusCode.Forbidden, r.Status);
-            Assert.Equal("device_not_allowed", r.Body.Str("code"));
-        });
+            using var request = new HttpRequestMessage(HttpMethod.Get, "/api/v1/shifts/current");
+            request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", token);
+            foreach (var (name, value) in headers)
+                request.Headers.Add(name, value);
+            using var response = await bare.SendAsync(request);
+            var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync()).RootElement;
+            return (response.StatusCode, json.TryGetProperty("code", out var code) ? code.GetString()! : "");
+        }
+
+        Assert.Equal((HttpStatusCode.Unauthorized, "device_not_activated"), await Send());
+        Assert.Equal((HttpStatusCode.Unauthorized, "device_not_activated"), await Send(("X-Device-Id", device.ToString())));    // the old header
+        Assert.Equal((HttpStatusCode.Unauthorized, "device_invalid"), await Send((ApiClient.DeviceHeader, device.ToString())));
+        Assert.Equal((HttpStatusCode.Unauthorized, "device_invalid"),
+            await Send((ApiClient.DeviceHeader, $"{device}.{Pos.Shared.Devices.DeviceActivationRules.NewSecret()}")));       // wrong secret
+        Assert.Equal((HttpStatusCode.Unauthorized, "device_invalid"),
+            await Send((ApiClient.DeviceHeader, Pos.NodeService.Dev.DevDevices.DevCredential(otherNodeDevice))));
+        Assert.Equal((HttpStatusCode.Forbidden, "device_not_active"),
+            await Send((ApiClient.DeviceHeader, Pos.NodeService.Dev.DevDevices.DevCredential(await db.CreateDeviceAsync(status: "PENDING")))));
+        Assert.Equal((HttpStatusCode.Forbidden, "device_revoked"),
+            await Send((ApiClient.DeviceHeader, Pos.NodeService.Dev.DevDevices.DevCredential(await db.CreateDeviceAsync(status: "REVOKED")))));
+        var accepted = await Send((ApiClient.DeviceHeader, Pos.NodeService.Dev.DevDevices.DevCredential(device)));
+        Assert.DoesNotContain("device", accepted.Code);                         // past the device check (no open shift: 404)
+
+        // Login too: an unknown PC cannot even log in.
+        var (login, body) = await bare.PostAsync("/api/v1/auth/login", new { Username = "kasir1", Password = "x" });
+        Assert.Equal((HttpStatusCode.Unauthorized, "device_not_activated"), (login, body.Str("code")));
     }
 
     [DatabaseFact]

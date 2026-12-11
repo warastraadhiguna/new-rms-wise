@@ -5,6 +5,7 @@ use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\MasterData\BrandController;
 use App\Http\Controllers\MasterData\CategoryController;
 use App\Http\Controllers\MasterData\ContactController;
+use App\Http\Controllers\MasterData\DeviceController;
 use App\Http\Controllers\MasterData\NodeController;
 use App\Http\Controllers\MasterData\ProductController;
 use App\Http\Controllers\MasterData\ProductUnitController;
@@ -91,6 +92,14 @@ Route::middleware(['auth', 'hq'])->group(function () {
             Route::post('nodes/{id}/sync-token', [NodeController::class, 'createToken']);
             Route::delete('nodes/{id}/sync-token', [NodeController::class, 'revokeToken']);
         });
+    });
+
+    // Toko & Gudang → Perangkat: activation requests of a node's PCs (device.manage).
+    Route::prefix('master-data/nodes/{id}/devices')->middleware('permission:device.manage')->group(function () {
+        Route::get('/', [DeviceController::class, 'index'])->name('master-data.nodes.devices');
+        Route::post('{activation}/approve', [DeviceController::class, 'approve']);
+        Route::post('{activation}/reject', [DeviceController::class, 'reject']);
+        Route::post('{device}/revoke', [DeviceController::class, 'revoke']);
     });
 
     // Pengaturan: the hub shows only what the user may open; every page checks its own permission.

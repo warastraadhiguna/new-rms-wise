@@ -22,7 +22,8 @@ public sealed record FormFactories(
     Func<GoodsReceiptViewModel>? GoodsReceipt = null,
     Func<GoodsReceiptListViewModel>? GoodsReceiptList = null,
     Func<StockCountViewModel>? StockCount = null,
-    Func<StockAdjustmentViewModel>? StockAdjustment = null);
+    Func<StockAdjustmentViewModel>? StockAdjustment = null,
+    Func<DeviceListViewModel>? Devices = null);
 
 /// <summary>
 /// The main window: a menu per group as in RMS 2 (Penjualan, Stok, Laporan: Kartu Stok), shown by permission (sale.create,
@@ -178,6 +179,26 @@ public sealed partial class MainViewModel : ObservableObject
 
     /// <summary>Menu Admin (sync.manage): Dokumen Gagal Sinkron.</summary>
     public bool CanManageSync => _session.Has(Permissions.SyncManage) && _forms.FailedSync is not null;
+
+    /// <summary>Menu Admin (device.view): Perangkat.</summary>
+    public bool CanViewDevices => _session.Has(Permissions.DeviceView) && _forms.Devices is not null;
+
+    /// <summary>Menu Admin is shown when any of its items is.</summary>
+    public bool CanUseAdminMenu => CanManageSync || CanViewDevices;
+
+    /// <summary>Menu Admin → Perangkat (one tab).</summary>
+    [RelayCommand]
+    private void OpenDevices()
+    {
+        if (!CanViewDevices)
+            return;
+        if (Tabs.OfType<DeviceListViewModel>().FirstOrDefault() is { } open)
+        {
+            Show(open);
+            return;
+        }
+        Show(_forms.Devices!());
+    }
 
     /// <summary>Menu Admin → Dokumen Gagal Sinkron (one tab).</summary>
     [RelayCommand]

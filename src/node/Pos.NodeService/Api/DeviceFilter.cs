@@ -1,16 +1,18 @@
-using Dapper;
-using Pos.NodeService.Data;
-using Pos.NodeService.Nodes;
+using Pos.NodeService.Devices;
+using Pos.Shared.Devices;
 
 namespace Pos.NodeService.Api;
 
 /// <summary>
-/// Requires header <c>X-Device-Id</c> naming an ACTIVE device of this node (temporary until device
-/// activation with keys exists). The device id is then available through <see cref="DeviceId"/>.
+/// Every /api/v1 request must carry the device credential (header <c>X-Device-Credential</c>: "&lt;device id&gt;.&lt;secret&gt;",
+/// issued once after HQ approved the device's activation request). The plain <c>X-Device-Id</c> of before is not
+/// accepted. Exempt: asking for activation and checking it (the PC has no credential yet). A device HQ revoked is
+/// refused as soon as the revocation was pulled (403 device_revoked). The device id is then available through
+/// <see cref="DeviceId"/>.
 /// </summary>
-public sealed class DeviceFilter(DbConnectionFactory connections, NodeIdentity nodeIdentity) : IEndpointFilter
+public sealed class DeviceFilter(DeviceActivationService devices) : IEndpointFilter
 {
-    public const string Header = "X-Device-Id";
+    public const string Header = DeviceActivationRules.CredentialHeader;
     private const string ItemKey = "pos.device_id";
 
     public static Guid DeviceId(HttpContext context) =>
@@ -19,19 +21,23 @@ public sealed class DeviceFilter(DbConnectionFactory connections, NodeIdentity n
     public async ValueTask<object?> InvokeAsync(EndpointFilterInvocationContext context, EndpointFilterDelegate next)
     {
         var http = context.HttpContext;
-        if (!Guid.TryParse(http.Request.Headers[Header].ToString(), out var deviceId))
-            throw new ApiException(StatusCodes.Status400BadRequest, "device_required", $"Header {Header} with the device id is required.");
-
-        var node = await nodeIdentity.GetAsync(http.RequestAborted);
-        await using var connection = await connections.OpenAsync(http.RequestAborted);
-        var allowed = await connection.ExecuteScalarAsync<int>(new CommandDefinition(
-            "SELECT COUNT(*) FROM devices WHERE id = @deviceId AND node_id = @nodeId AND status = 'ACTIVE' AND deleted_at IS NULL",
-            new { deviceId, nodeId = node.Id }, cancellationToken: http.RequestAborted)) > 0;
-        if (!allowed)
-            throw new ApiException(StatusCodes.Status403Forbidden, "device_not_allowed",
-                $"Device {deviceId} is not an active device of node {node.Code}.");
-
-        http.Items[ItemKey] = deviceId;
-        return await next(context);
+        var (result, deviceId) = await devices.VerifyAsync(http.Request.Headers[Header].ToString(), http.RequestAborted);
+        switch (result)
+        {
+            case DeviceCheck.Ok:
+                http.Items[ItemKey] = deviceId;
+                return await next(context);
+            case DeviceCheck.Missing:
+                throw new ApiException(StatusCodes.Status401Unauthorized, "device_not_activated",
+                    "Perangkat ini belum diaktivasi. Buka aplikasi kasir di PC ini untuk meminta aktivasi ke pusat.");
+            case DeviceCheck.Revoked:
+                throw new ApiException(StatusCodes.Status403Forbidden, "device_revoked",
+                    "Perangkat ini sudah dicabut oleh pusat dan tidak bisa dipakai lagi. Hubungi admin pusat untuk aktivasi ulang.");
+            case DeviceCheck.NotActive:
+                throw new ApiException(StatusCodes.Status403Forbidden, "device_not_active", "Perangkat ini tidak aktif. Hubungi admin pusat.");
+            default:
+                throw new ApiException(StatusCodes.Status401Unauthorized, "device_invalid",
+                    "Kredensial perangkat tidak dikenal node ini. Aktivasi ulang perangkat ini.");
+        }
     }
 }

@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Pos.NodeService.Dev;
 using Pos.Shared.Sync;
 
 namespace Pos.IntegrationTests.Infrastructure;
@@ -9,9 +10,10 @@ namespace Pos.IntegrationTests.Infrastructure;
 /// <summary>HTTP helpers that speak the Node Service JSON conventions.</summary>
 public static class ApiClient
 {
-    public const string DeviceHeader = "X-Device-Id";
+    /// <summary>The device credential header (Tugas 18b); every client of NodeServiceFactory sends the fixture's default device.</summary>
+    public const string DeviceHeader = Pos.Shared.Devices.DeviceActivationRules.CredentialHeader;
 
-    /// <summary>POST JSON, optionally with a bearer token and the device header.</summary>
+    /// <summary>POST JSON, optionally with a bearer token and the credential of a test device (instead of the default one).</summary>
     public static async Task<(HttpStatusCode Status, JsonElement Body)> PostAsync(
         this HttpClient client, string url, object body, string? token = null, Guid? device = null)
     {
@@ -22,7 +24,7 @@ public static class ApiClient
         if (token is not null)
             request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
         if (device is not null)
-            request.Headers.Add(DeviceHeader, device.Value.ToString());
+            request.Headers.Add(DeviceHeader, DevDevices.DevCredential(device.Value));
 
         using var response = await client.SendAsync(request);
         var text = await response.Content.ReadAsStringAsync();
@@ -37,7 +39,7 @@ public static class ApiClient
         if (token is not null)
             request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
         if (device is not null)
-            request.Headers.Add(DeviceHeader, device.Value.ToString());
+            request.Headers.Add(DeviceHeader, DevDevices.DevCredential(device.Value));
 
         using var response = await client.SendAsync(request);
         var text = await response.Content.ReadAsStringAsync();

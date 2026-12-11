@@ -9,8 +9,9 @@ namespace Pos.NodeService.Sync;
 
 /// <summary>
 /// The outbox payload of a document (docs/sync-contract.md, format 2): the document's rows exactly as stored, table by
-/// table in foreign-key order — the root row, its lines, its stock and loyalty ledger rows and, for documents made on a
-/// device, that device row (HQ has no devices of its own). HQ stores them as copies in the same tables.
+/// table in foreign-key order — the root row, its lines, its stock and loyalty ledger rows. Devices are HQ's rows
+/// (Tugas 18b: HQ approves a device_activations request by writing it), so they are never sent. HQ stores the rows
+/// as copies in the same tables.
 /// Must match the HQ whitelist <c>App\Sync\DocumentTypes</c>.
 /// </summary>
 public static class DocumentSnapshot
@@ -27,7 +28,7 @@ public static class DocumentSnapshot
 
     public static readonly IReadOnlyDictionary<string, IReadOnlyList<TablePart>> Types = new Dictionary<string, IReadOnlyList<TablePart>>
     {
-        [SyncDocTypes.CashierShift] = [new("devices", TablePart.Device), new("cashier_shifts", TablePart.Root)],
+        [SyncDocTypes.CashierShift] = [new("cashier_shifts", TablePart.Root)],
         [SyncDocTypes.Sale] =
         [
             new("sales", TablePart.Root), new("sale_lines", "sale_id"), new("sale_payments", "sale_id"),
@@ -36,11 +37,11 @@ public static class DocumentSnapshot
         [SyncDocTypes.SaleVoid] = [new("sale_voids", TablePart.Root), new("stock_ledger", TablePart.Doc), new("loyalty_point_ledger", TablePart.Doc)],
         [SyncDocTypes.SaleReturn] =
         [
-            new("devices", TablePart.Device), new("sale_returns", TablePart.Root), new("sale_return_lines", "sale_return_id"),
+            new("sale_returns", TablePart.Root), new("sale_return_lines", "sale_return_id"),
             new("stock_ledger", TablePart.Doc), new("loyalty_point_ledger", TablePart.Doc),
         ],
         [SyncDocTypes.CartCancellation] =
-            [new("devices", TablePart.Device), new("cart_cancellations", TablePart.Root), new("cart_cancellation_lines", "cart_cancellation_id")],
+            [new("cart_cancellations", TablePart.Root), new("cart_cancellation_lines", "cart_cancellation_id")],
         [SyncDocTypes.LocationTransfer] =
             [new("location_transfers", TablePart.Root), new("location_transfer_lines", "location_transfer_id"), new("stock_ledger", TablePart.Doc)],
         [SyncDocTypes.StockAdjustment] =
@@ -48,6 +49,7 @@ public static class DocumentSnapshot
         [SyncDocTypes.GoodsReceipt] =
             [new("goods_receipts", TablePart.Root), new("goods_receipt_lines", "goods_receipt_id"), new("stock_ledger", TablePart.Doc)],
         [SyncDocTypes.StockCount] = [new("stock_counts", TablePart.Root), new("stock_count_lines", "stock_count_id")],
+        [SyncDocTypes.DeviceActivation] = [new("device_activations", TablePart.Root)],
     };
 
     private static readonly ConcurrentDictionary<string, HashSet<string>> Generated = new();

@@ -21,6 +21,19 @@ public partial class App : Application
         base.OnStartup(e);
         DispatcherUnhandledException += OnUnhandledException;
 
+        var deviceStore = new DpapiDeviceStore(DpapiDeviceStore.DefaultPath);
+        if (DevCredentialArgument(e.Args) is { } devCredential)
+        {
+            // Dev only: the credential printed by "Pos.NodeService add-device" on a *_dev database.
+            if (!Pos.Shared.Devices.DeviceActivationRules.TryParse(devCredential, out _, out _))
+            {
+                MessageBox.Show("Kredensial perangkat tidak valid.", "Aktivasi Perangkat", MessageBoxButton.OK, MessageBoxImage.Warning);
+                Shutdown(1);
+                return;
+            }
+            deviceStore.Save(new DeviceIdentityData(devCredential, null));
+        }
+
         var loaded = new DesktopSettingsStore(DesktopSettingsStore.DefaultPath).Load();
         if (loaded.Settings is not { } settings)
         {
@@ -33,6 +46,8 @@ public partial class App : Application
         var services = builder.Services;
         services.AddSingleton(settings);
         services.AddSingleton<SessionState>();
+        services.AddSingleton<IDeviceStore>(deviceStore);
+        services.AddSingleton<DeviceState>();
         services.AddSingleton(_ => new HttpClient
         {
             BaseAddress = new Uri(settings.NodeServiceUrl),
@@ -42,12 +57,14 @@ public partial class App : Application
         services.AddSingleton<INavigator, WindowNavigator>();
 
         services.AddTransient<LoginViewModel>();
+        services.AddTransient(sp => new ActivationViewModel(
+            sp.GetRequiredService<INodeApi>(), sp.GetRequiredService<DeviceState>(), sp.GetRequiredService<INavigator>()));
         services.AddTransient<OpenShiftViewModel>();
         services.AddSingleton<IDialogService, WpfDialogService>();
-        services.AddSingleton<ICartStore>(_ => new FileCartStore(FileCartStore.PathFor(settings.DeviceId)));
+        services.AddSingleton<ICartStore>(sp => new FileCartStore(FileCartStore.PathFor(sp.GetRequiredService<DeviceState>().DeviceId)));
         services.AddSingleton<IViewSettingsStore>(_ => new FileViewSettingsStore(FileViewSettingsStore.DefaultPath));
         services.AddSingleton<IReceiptPrinter, WindowsRawPrinter>();
-        services.AddSingleton<ILastSaleStore>(_ => new FileLastSaleStore(FileLastSaleStore.PathFor(settings.DeviceId)));
+        services.AddSingleton<ILastSaleStore>(sp => new FileLastSaleStore(FileLastSaleStore.PathFor(sp.GetRequiredService<DeviceState>().DeviceId)));
         services.AddSingleton(new ReceiptPrinterSettings(settings.PrinterName, settings.ReceiptWidth));
         services.AddSingleton<ReceiptService>();
         services.AddTransient(sp => new SalesViewModel(
@@ -83,16 +100,40 @@ public partial class App : Application
             GoodsReceiptList: () => new GoodsReceiptListViewModel(sp.GetRequiredService<INodeApi>(), sp.GetRequiredService<ReceiptService>()),
             StockCount: () => new StockCountViewModel(sp.GetRequiredService<INodeApi>(), sp.GetRequiredService<IDialogService>()),
             StockAdjustment: () => new StockAdjustmentViewModel(sp.GetRequiredService<INodeApi>(), sp.GetRequiredService<IDialogService>(),
-                sp.GetRequiredService<ReceiptService>())),
+                sp.GetRequiredService<ReceiptService>()),
+            Devices: () => new DeviceListViewModel(sp.GetRequiredService<INodeApi>())),
             sp.GetRequiredService<IDialogService>(), sp.GetRequiredService<INavigator>(),
             new SyncStatusViewModel(sp.GetRequiredService<INodeApi>())));
         services.AddTransient<LoginWindow>();
+        services.AddTransient<ActivationWindow>();
         services.AddTransient<OpenShiftWindow>();
         services.AddTransient<MainWindow>();
 
         _host = builder.Build();
         _host.Start();
-        _host.Services.GetRequiredService<INavigator>().ShowLogin();
+
+        var device = _host.Services.GetRequiredService<DeviceState>();
+        var navigator = _host.Services.GetRequiredService<INavigator>();
+        // The node refused this PC (revoked by HQ, unknown credential): log out and go back to Aktivasi Perangkat,
+        // after the screen that made the call has shown the message.
+        device.Rejected += (_, _) => Dispatcher.BeginInvoke(() =>
+        {
+            if (MainWindow is ActivationWindow)
+                return;
+            _host.Services.GetRequiredService<SessionState>().Clear();
+            navigator.ShowActivation();
+        });
+        if (device.IsActivated)
+            navigator.ShowLogin();
+        else
+            navigator.ShowActivation();
+    }
+
+    /// <summary>"--set-device-credential &lt;credential&gt;" (dev databases only, see add-device).</summary>
+    private static string? DevCredentialArgument(string[] args)
+    {
+        var index = Array.IndexOf(args, "--set-device-credential");
+        return index >= 0 && index + 1 < args.Length ? args[index + 1].Trim() : null;
     }
 
     protected override void OnExit(ExitEventArgs e)

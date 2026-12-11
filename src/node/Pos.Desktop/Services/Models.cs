@@ -258,6 +258,20 @@ public sealed record SaleReturnSummary(
 public sealed record SyncStatusInfo(bool Configured, string State, DateTime? LastSuccessAt, int PendingOutbox, int FailedOutbox, string Text, bool IsAlert);
 
 /// <summary>GET /api/v1/sync/outbox/failed. Status: failed (refused for good) | waiting (HQ asked to send later) | queued.</summary>
+/// <summary>Sent by a PC without a credential (Aktivasi Perangkat); ClaimHash = SHA-256 of the claim the PC keeps.</summary>
+public sealed record DeviceActivationRequest(
+    Guid Id, string Name, string Type, string Fingerprint, string ClaimHash, string? MachineName, string? AppVersion);
+
+/// <param name="Credential">Given once: the first check after HQ approved.</param>
+public sealed record DeviceActivationStatus(
+    Guid Id, string Name, string Type, string Status, string StatusText, Guid? DeviceId, string? Notes, string? Credential,
+    bool CredentialIssued, DateTime RequestedAt);
+
+/// <summary>One row of Admin → Perangkat (device.view).</summary>
+public sealed record DeviceActivationItem(
+    Guid Id, string Name, string Type, string TypeText, string? MachineName, string? AppVersion, DateTime RequestedAt, string Status,
+    string StatusText, Guid? DeviceId, string? Notes, bool CredentialIssued, string TimeZone);
+
 public sealed record FailedOutboxItem(
     long OutboxId, string DocType, Guid DocId, int RowVersion, string? Number, DateTime CreatedAt, int Attempts,
     string? LastError, string Status, DateTime? FailedAt, DateTime? NextAttemptAt, string TimeZone);
@@ -421,6 +435,15 @@ public interface INodeApi
     /// <summary>Dokumen Gagal Sinkron (sync.manage): outbox documents HQ refused or asked to send later.</summary>
     Task<IReadOnlyList<FailedOutboxItem>> GetFailedOutboxAsync(CancellationToken ct = default);
 
+    /// <summary>Aktivasi Perangkat: no credential needed (this PC has none yet).</summary>
+    Task<DeviceActivationStatus> RequestActivationAsync(DeviceActivationRequest request, CancellationToken ct = default);
+
+    /// <summary>Status of this PC's request; carries the credential once, right after HQ approved.</summary>
+    Task<DeviceActivationStatus> CheckActivationAsync(Guid id, string claim, CancellationToken ct = default);
+
+    /// <summary>Admin → Perangkat (device.view): the node's activation requests with HQ's decision.</summary>
+    Task<IReadOnlyList<DeviceActivationItem>> GetDeviceActivationsAsync(CancellationToken ct = default);
+
     /// <summary>"Kirim ulang": queue the document again (HQ decides again on the next sync).</summary>
     Task<FailedOutboxItem> ResendOutboxAsync(long outboxId, CancellationToken ct = default);
 
@@ -574,6 +597,9 @@ public interface INavigator
     void ShowOpenShift();
 
     void ShowMain();
+
+    /// <summary>Aktivasi Perangkat: this PC has no (working) device credential.</summary>
+    void ShowActivation();
 }
 
 /// <summary>The logged-in user, node and shift of this PC. One per application.</summary>

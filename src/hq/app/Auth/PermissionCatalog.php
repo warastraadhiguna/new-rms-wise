@@ -56,6 +56,10 @@ final class PermissionCatalog
                 ['name' => 'payable.manage', 'label' => 'Mencatat pembayaran hutang ke supplier'],
                 ['name' => 'payable.void', 'label' => 'Membatalkan pembayaran hutang (dokumen balik)'],
             ]],
+            ['group' => 'Perangkat', 'items' => [
+                ['name' => 'device.manage', 'label' => 'Menyetujui, menolak, dan mencabut perangkat kasir (pusat)'],
+                ['name' => 'device.view', 'label' => 'Melihat status permintaan aktivasi perangkat di toko'],
+            ]],
             ['group' => 'Sinkronisasi', 'items' => [
                 ['name' => 'sync.manage', 'label' => 'Melihat, mengirim ulang, dan menandai dokumen gagal sinkron'],
             ]],

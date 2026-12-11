@@ -13,6 +13,14 @@ namespace Pos.IntegrationTests.Infrastructure;
 public sealed class NodeServiceFactory(DatabaseFixture db, int userCacheSeconds = 0, IDictionary<string, string?>? settings = null)
     : WebApplicationFactory<Program>
 {
+    /// <summary>Every client is an activated device (the fixture's default one); tests pass <c>device:</c> for another.</summary>
+    protected override void ConfigureClient(HttpClient client)
+    {
+        base.ConfigureClient(client);
+        if (db.DefaultDevice != Guid.Empty)
+            client.DefaultRequestHeaders.Add(ApiClient.DeviceHeader, Pos.NodeService.Dev.DevDevices.DevCredential(db.DefaultDevice));
+    }
+
     protected override void ConfigureWebHost(IWebHostBuilder builder) =>
         builder.ConfigureAppConfiguration((_, config) =>
         {
