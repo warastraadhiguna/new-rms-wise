@@ -8,7 +8,8 @@ use Carbon\CarbonImmutable;
  * Colour of a node on the HQ dashboard from its last contact and heartbeat, with the limit of setting
  * sync.alert_minutes (the node's branch, else global, else 15 — the same setting turns the cashier's status bar red):
  *   green   seen within the limit, no refused documents, clock within 5 minutes of HQ
- *   yellow  seen within twice the limit, or within the limit but with refused documents or a clock that is off
+ *   yellow  seen within twice the limit, or within the limit but with refused documents, a clock that is off, or a
+ *           failed/late daily backup (heartbeat backup_status "warning")
  *   red     never seen, or not seen for more than twice the limit
  */
 final class NodeHealth
@@ -24,7 +25,8 @@ final class NodeHealth
     public const MAX_CLOCK_SKEW_MS = 5 * 60 * 1000;
 
     /** @return array{status: string, reasons: list<string>} */
-    public static function of(?CarbonImmutable $lastSeen, CarbonImmutable $now, int $alertMinutes, int $failedOutbox, ?int $clockSkewMs): array
+    public static function of(?CarbonImmutable $lastSeen, CarbonImmutable $now, int $alertMinutes, int $failedOutbox, ?int $clockSkewMs,
+        ?string $backupStatus = null, ?string $backupError = null): array
     {
         $alertMinutes = max(1, $alertMinutes);
         if ($lastSeen === null) {
@@ -48,6 +50,10 @@ final class NodeHealth
         if ($clockSkewMs !== null && abs($clockSkewMs) > self::MAX_CLOCK_SKEW_MS) {
             $status = self::YELLOW;
             $reasons[] = 'Jam komputer node berbeda '.(int) round(abs($clockSkewMs) / 60000).' menit dari pusat.';
+        }
+        if ($backupStatus === 'warning') {
+            $status = self::YELLOW;
+            $reasons[] = $backupError !== null && $backupError !== '' ? "Backup database gagal: {$backupError}" : 'Backup database terlambat.';
         }
 
         return ['status' => $status, 'reasons' => $reasons];

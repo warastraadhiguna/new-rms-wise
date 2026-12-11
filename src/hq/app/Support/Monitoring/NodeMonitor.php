@@ -29,7 +29,7 @@ final class NodeMonitor
             ->orderBy('n.code')
             ->get(['n.id', 'n.code', 'n.name', 'n.type', 'n.branch_id', 'b.name as branch_name', 'b.timezone',
                 'h.last_seen_at', 'h.pending_outbox', 'h.failed_outbox', 'h.master_version', 'h.clock_skew_ms', 'h.app_version',
-                'h.last_push_at', 'h.last_pull_at']);
+                'h.last_push_at', 'h.last_pull_at', 'h.backup_status', 'h.last_backup_at', 'h.backup_error']);
 
         $result = [];
         foreach ($rows as $row) {
@@ -37,7 +37,8 @@ final class NodeMonitor
             $lastSeen = $r['last_seen_at'] === null ? null : CarbonImmutable::parse((string) $r['last_seen_at'], 'UTC');
             $alert = $this->alertMinutes((string) $r['branch_id']);
             $health = NodeHealth::of($lastSeen, $now, $alert, (int) ($r['failed_outbox'] ?? 0),
-                $r['clock_skew_ms'] === null ? null : (int) $r['clock_skew_ms']);
+                $r['clock_skew_ms'] === null ? null : (int) $r['clock_skew_ms'], $r['backup_status'] === null ? null : (string) $r['backup_status'],
+                $r['backup_error'] === null ? null : (string) $r['backup_error']);
             $result[] = [
                 'id' => (string) $r['id'],
                 'code' => (string) $r['code'],
@@ -51,6 +52,9 @@ final class NodeMonitor
                 'master_lag' => $r['master_version'] === null ? null : max(0, $master - (int) $r['master_version']),
                 'clock_skew_seconds' => $r['clock_skew_ms'] === null ? null : (int) round(((int) $r['clock_skew_ms']) / 1000),
                 'app_version' => $r['app_version'] === null ? null : (string) $r['app_version'],
+                'backup_status' => $r['backup_status'] === null ? null : (string) $r['backup_status'],
+                'last_backup_at' => $r['last_backup_at'] === null ? null
+                    : CarbonImmutable::parse((string) $r['last_backup_at'], 'UTC')->setTimezone((string) config('pos.display_timezone'))->format('Y-m-d H:i'),
                 'alert_minutes' => $alert,
                 'status' => $health['status'],
                 'reasons' => $health['reasons'],

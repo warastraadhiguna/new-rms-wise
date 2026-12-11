@@ -13,7 +13,7 @@ namespace Pos.NodeService.Sync;
 public sealed class SyncAgent(
     DbConnectionFactory connections, HqSyncClient client, MasterDataApplier applier, OutboxPusher pusher,
     NodeIdentity nodeIdentity, DatabaseMigrator migrator, SyncStatus status, SyncOptions options, TimeProvider clock,
-    ILogger<SyncAgent> logger, Pos.NodeService.Stock.StockCountAdjuster? adjuster = null)
+    ILogger<SyncAgent> logger, Pos.NodeService.Stock.StockCountAdjuster? adjuster = null, Pos.NodeService.Operations.BackupStatus? backup = null)
 {
     public bool Configured => options.Enabled && options.HasHq;
 
@@ -40,9 +40,11 @@ public sealed class SyncAgent(
 
             var (pending, failed) = await pusher.CountsAsync(ct);
             var master = await MasterVersionAsync(ct);
+            var now = clock.GetUtcNow().UtcDateTime;
+            var b = backup?.State;
             var reply = await client.HeartbeatAsync(new HeartbeatReport(OutboxPusher.AppVersion,
-                migrator.GetAppliedScripts().Order(StringComparer.Ordinal).LastOrDefault(), master, pending, failed,
-                clock.GetUtcNow().UtcDateTime), ct);
+                migrator.GetAppliedScripts().Order(StringComparer.Ordinal).LastOrDefault(), master, pending, failed, now,
+                b is null ? null : Pos.Shared.Operations.BackupPolicy.Status(b, now), b?.LastSuccessAt, b?.LastError), ct);
 
             var done = clock.GetUtcNow().UtcDateTime;
             await using (var c = await connections.OpenAsync(ct))

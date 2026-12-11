@@ -31,7 +31,17 @@ Sync contract: `docs/sync-contract.md`.
    open shifts or save documents (503 `node_not_initialized`).
 5. Register each cashier PC: `Pos.NodeService add-device "Kasir PC 1"` prints the device id; put it in that PC's
    desktop settings (`device_id`).
-6. Start the service. The sync worker pushes the outbox, pulls master data and sends a heartbeat every 30 seconds
+6. Install and start the Windows service (as administrator):
+   `deploy\windows\install-service.ps1 -InstallDir "C:\Program Files\PosNodeService" -MySqlService MySQL84`.
+   Service "PosNodeService", delayed automatic start, restarted after a crash or a failed start (also when MySQL is
+   not up yet; as a service it first waits up to 180 s, `Database:StartupWaitSeconds`). It listens on
+   `http://0.0.0.0:5080` (setting `Urls`); the script opens that port in Windows Firewall for the Private profile and
+   the local subnet only. Data under `%ProgramData%\PosNodeService`: `keys` (JWT key, sync token; DPAPI
+   LocalMachine, folder for SYSTEM and Administrators only), `logs` (`node-yyyyMMdd.log`, 30 days) and `backups`
+   (daily mysqldump at 01:00 branch time, `.sql.gz`, 14 days; section `Backup`, set `Backup:MysqldumpPath` if MySQL is
+   not in `C:\Program Files\MySQL\MySQL Server 8.4`). A failed or late backup is a warning in `/health` (`backup`) and
+   turns the node yellow on the HQ dashboard ("Backup terakhir").
+7. The sync worker pushes the outbox, pulls master data and sends a heartbeat every 30 seconds
    (`Sync:IntervalSeconds`); without internet it backs off up to 5 minutes and catches up by itself. Status: `/health`
    (`sync`) and the cashier status bar ("Sinkron: 2 menit lalu · 0 tertunda", red after `sync.alert_minutes`).
 

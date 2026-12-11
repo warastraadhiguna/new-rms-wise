@@ -1,5 +1,7 @@
 using Pos.NodeService.Data;
 using Pos.NodeService.Nodes;
+using Pos.NodeService.Operations;
+using Pos.Shared.Operations;
 using Pos.NodeService.Stock;
 using Pos.NodeService.Sync;
 
@@ -12,12 +14,12 @@ public static class HealthEndpoints
 
     /// <summary>
     /// status: "ok"; "warning" (service works but the stock integrity check found differences or failed);
-    /// "degraded" with HTTP 503 when the database or the node row is unavailable.
+    /// "degraded" with HTTP 503 when the database or the node row is unavailable. A failed or late daily backup is a warning.
     /// </summary>
     public static IEndpointRouteBuilder MapHealthEndpoints(this IEndpointRouteBuilder app, ServerVersionCheckResult server)
     {
         app.MapGet("/health", async (DbConnectionFactory connections, DatabaseMigrator migrator, NodeIdentity nodeIdentity,
-            StockIntegrityStatus integrity, SyncStatusService sync, CancellationToken ct) =>
+            StockIntegrityStatus integrity, SyncStatusService sync, BackupStatus backups, CancellationToken ct) =>
         {
             object database;
             var healthy = true;
@@ -53,7 +55,14 @@ public static class HealthEndpoints
             }
 
             var (stockStatus, stock) = StockIntegrity(integrity);
-            var status = !healthy ? "degraded" : stockStatus is "warning" or "error" ? "warning" : "ok";
+            var now = DateTime.UtcNow;
+            var b = backups.State;
+            var backupStatus = BackupPolicy.Status(b, now);
+            var backup = new
+            {
+                Status = backupStatus, Text = BackupPolicy.Text(b, now), b.LastAttemptAt, b.LastSuccessAt, b.LastError, b.LastFile, b.LastSizeBytes,
+            };
+            var status = !healthy ? "degraded" : stockStatus is "warning" or "error" || backupStatus == BackupPolicy.Warning ? "warning" : "ok";
 
             object? syncBody = null;
             if (healthy)
@@ -66,7 +75,11 @@ public static class HealthEndpoints
                 };
             }
 
-            var body = new { Status = status, Utc = DateTime.UtcNow, Database = database, Node = node, StockIntegrity = stock, Sync = syncBody };
+            var body = new
+            {
+                Status = status, Utc = now, Version = Pos.NodeService.Sync.OutboxPusher.AppVersion, Database = database, Node = node,
+                StockIntegrity = stock, Sync = syncBody, Backup = backup,
+            };
             return healthy ? Results.Ok(body) : Results.Json(body, statusCode: StatusCodes.Status503ServiceUnavailable);
         });
 

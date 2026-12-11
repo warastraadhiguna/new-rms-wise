@@ -26,6 +26,8 @@ type NodeStatus = {
     master_lag: number | null;
     clock_skew_seconds: number | null;
     app_version: string | null;
+    backup_status: 'ok' | 'warning' | 'pending' | null;
+    last_backup_at: string | null;
     alert_minutes: number;
     status: 'green' | 'yellow' | 'red';
     reasons: string[];
@@ -311,6 +313,7 @@ export default function Dashboard({
                                     <TableHead className="text-right">
                                         Selisih jam
                                     </TableHead>
+                                    <TableHead>Backup terakhir</TableHead>
                                     <TableHead>Versi aplikasi</TableHead>
                                 </TableRow>
                             </TableHeader>
@@ -357,6 +360,19 @@ export default function Dashboard({
                                         <TableCell className="text-right">
                                             {skew(n.clock_skew_seconds)}
                                         </TableCell>
+                                        <TableCell
+                                            className={
+                                                n.backup_status === 'warning'
+                                                    ? 'text-destructive'
+                                                    : ''
+                                            }
+                                            data-test="node-backup"
+                                        >
+                                            {n.last_backup_at ??
+                                                (n.backup_status === null
+                                                    ? '—'
+                                                    : 'belum ada')}
+                                        </TableCell>
                                         <TableCell>
                                             {n.app_version ?? '—'}
                                         </TableCell>
@@ -365,7 +381,7 @@ export default function Dashboard({
                                 {nodes.length === 0 && (
                                     <TableRow>
                                         <TableCell
-                                            colSpan={7}
+                                            colSpan={8}
                                             className="py-6 text-center text-muted-foreground"
                                         >
                                             Belum ada toko atau gudang.

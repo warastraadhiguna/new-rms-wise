@@ -23,7 +23,9 @@ public sealed record PullPage(long Since, long NextSince, long SafeVersion, bool
 /// <param name="Status">accepted | duplicate | stale | rejected</param>
 public sealed record PushResult(long OutboxId, string Status, string? Code, string? Message, bool Retry);
 
-public sealed record HeartbeatReport(string AppVersion, string? SchemaVersion, long MasterVersion, int PendingOutbox, int FailedOutbox, DateTime NodeTimeUtc);
+/// <param name="BackupStatus">ok | warning | pending (Pos.Shared BackupPolicy).</param>
+public sealed record HeartbeatReport(string AppVersion, string? SchemaVersion, long MasterVersion, int PendingOutbox, int FailedOutbox, DateTime NodeTimeUtc,
+    string? BackupStatus = null, DateTime? LastBackupAt = null, string? BackupError = null);
 
 public sealed record HeartbeatReply(long ClockSkewMs, long HqMasterVersion);
 
@@ -62,6 +64,9 @@ public sealed class HqSyncClient(HttpClient http, SyncOptions options, SyncToken
             ["pending_outbox"] = report.PendingOutbox,
             ["failed_outbox"] = report.FailedOutbox,
             ["node_time"] = report.NodeTimeUtc.ToString("yyyy-MM-dd HH:mm:ss.fff", System.Globalization.CultureInfo.InvariantCulture),
+            ["backup_status"] = report.BackupStatus,
+            ["last_backup_at"] = report.LastBackupAt?.ToString("yyyy-MM-dd HH:mm:ss.fff", System.Globalization.CultureInfo.InvariantCulture),
+            ["backup_error"] = report.BackupError,
         }, ct);
         return new HeartbeatReply(json["clock_skew_ms"]?.GetValue<long>() ?? 0, json["master_version"]?.GetValue<long>() ?? 0);
     }

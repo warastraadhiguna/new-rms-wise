@@ -7,12 +7,21 @@ using Pos.NodeService.Sales;
 using Pos.NodeService.Shifts;
 using Pos.NodeService.Dev;
 using Pos.NodeService.Health;
+using Pos.NodeService.Hosting;
+using Pos.NodeService.Operations;
 using Pos.NodeService.Nodes;
 using Pos.NodeService.Stock;
 using Pos.NodeService.Sync;
 using Pos.Shared.Sync;
 
-var builder = WebApplication.CreateBuilder(args);
+// As the Windows service "PosNodeService" the working folder is System32: settings and migrations are read next to the exe.
+var builder = WebApplication.CreateBuilder(new WebApplicationOptions
+{
+    Args = args,
+    ContentRootPath = ServiceHosting.IsWindowsService ? AppContext.BaseDirectory : null,
+});
+builder.Host.UseWindowsService(o => o.ServiceName = ServiceHosting.ServiceName);
+builder.Logging.AddFileLogging();
 
 // Optional, git-ignored: holds ConnectionStrings:Pos and Node:Code. Placed right after the other JSON
 // files so environment variables and command-line arguments still override it.
@@ -87,12 +96,32 @@ builder.Services.AddSingleton<SyncStatusService>();
 builder.Services.AddSingleton<SyncTrigger>();
 builder.Services.AddSingleton<OutboxAdminService>();
 builder.Services.AddHostedService<SyncWorker>();
+// Daily mysqldump backup (section Backup), state in /health and the heartbeat.
+builder.Services.AddSingleton(sp => sp.GetRequiredService<IConfiguration>().GetSection("Backup").Get<BackupOptions>() ?? new BackupOptions());
+builder.Services.AddSingleton<BackupStatus>();
+builder.Services.AddSingleton<BackupService>();
+builder.Services.AddHostedService<BackupWorker>();
 builder.Services.AddSingleton<DevSeeder>(sp => new DevSeeder(
     sp.GetRequiredService<TransactionRunner>(), sp.GetRequiredService<TimeProvider>(),
     sp.GetRequiredService<ILoggerFactory>().CreateLogger("Pos.DevSeed")));
 
 var app = builder.Build();
 var startupLog = app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("Pos.Startup");
+
+// As a service (SYSTEM) the keys folder is only for SYSTEM and Administrators; the backups folder is restricted when written.
+var restrictFolders = app.Configuration.GetValue("Security:RestrictDataFolders", ServiceHosting.IsWindowsService);
+if (restrictFolders)
+{
+    try
+    {
+        ServiceHosting.EnsureFolder(Path.GetDirectoryName(Path.GetFullPath(app.Configuration["Auth:KeyPath"] ?? SigningKeyStore.DefaultPath))!, restrict: true);
+    }
+    catch (Exception ex) when (ex is UnauthorizedAccessException or IOException)
+    {
+        startupLog.LogCritical("Cannot secure the keys folder: {Error}. Run as the service (SYSTEM) or as administrator. Stopping.", ex.Message);
+        return 1;
+    }
+}
 
 // `Pos.NodeService set-sync-token <token>`: store the token from HQ (DPAPI), then exit. Needs no database.
 if (args.Length > 0 && args[0] == "set-sync-token")
@@ -119,15 +148,26 @@ if (string.IsNullOrWhiteSpace(app.Configuration["Node:Code"]))
     return 1;
 }
 
+// At boot MySQL may start after this service: as a service, wait for it (Database:StartupWaitSeconds, default 180).
 ServerVersionCheckResult server;
-try
+var waitUntil = DateTime.UtcNow.AddSeconds(app.Configuration.GetValue("Database:StartupWaitSeconds", ServiceHosting.IsWindowsService ? 180 : 0));
+while (true)
 {
-    server = await ServerVersionCheck.CheckAsync(app.Services.GetRequiredService<DbConnectionFactory>());
-}
-catch (MySqlException ex)
-{
-    startupLog.LogCritical("Cannot connect to the database: {Error}. Node Service stopped.", ex.Message);
-    return 1;
+    try
+    {
+        server = await ServerVersionCheck.CheckAsync(app.Services.GetRequiredService<DbConnectionFactory>());
+        break;
+    }
+    catch (MySqlException ex) when (DateTime.UtcNow < waitUntil)
+    {
+        startupLog.LogWarning("Database not reachable yet ({Error}); retrying in 5 s.", ex.Message);
+        await Task.Delay(TimeSpan.FromSeconds(5));
+    }
+    catch (MySqlException ex)
+    {
+        startupLog.LogCritical("Cannot connect to the database: {Error}. Node Service stopped.", ex.Message);
+        return 1;
+    }
 }
 if (!server.Supported)
 {

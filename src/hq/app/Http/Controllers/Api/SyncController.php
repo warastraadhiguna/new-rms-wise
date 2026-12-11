@@ -59,6 +59,9 @@ class SyncController extends Controller
             'pending_outbox' => ['required', 'integer', 'min:0'],
             'failed_outbox' => ['nullable', 'integer', 'min:0'],
             'node_time' => ['required', 'date'],
+            'backup_status' => ['nullable', 'string', 'in:ok,warning,pending'],
+            'last_backup_at' => ['nullable', 'date'],
+            'backup_error' => ['nullable', 'string'],
         ]);
         if ($validator->fails()) {
             return $this->invalid((string) $validator->errors()->first());
@@ -76,6 +79,9 @@ class SyncController extends Controller
             'failed_outbox' => (int) ($body['failed_outbox'] ?? 0),
             'node_time' => $nodeTime->format('Y-m-d H:i:s.v'),
             'clock_skew_ms' => $skew,
+            'backup_status' => $body['backup_status'] ?? null,
+            'last_backup_at' => isset($body['last_backup_at']) ? CarbonImmutable::parse((string) $body['last_backup_at'], 'UTC')->format('Y-m-d H:i:s.v') : null,
+            'backup_error' => isset($body['backup_error']) ? mb_substr((string) $body['backup_error'], 0, 200) : null,
         ]);
 
         return response()->json([

@@ -82,6 +82,26 @@ it('marks a node seen through the sync API and lists stores and warehouses only'
         ->where('nodes', fn ($nodes) => collect($nodes)->every(fn ($n) => $n['type'] !== 'HQ')));
 });
 
+it('stores the node backup from the heartbeat and turns the node yellow when the backup failed', function () {
+    $node = syncNode();
+    heartbeat($node, null);
+    $send = fn (array $backup) => $this->withToken($node->token)->postJson('/api/v1/sync/heartbeat', array_merge([
+        'master_version' => 1, 'pending_outbox' => 0, 'node_time' => now('UTC')->format('Y-m-d H:i:s.v'),
+    ], $backup));
+
+    $send(['backup_status' => 'ok', 'last_backup_at' => '2026-12-11 18:00:00.000', 'backup_error' => null])->assertOk();
+    $this->actingAs(editor(['hq.access']));
+    expect(dashboardNode($node))->toMatchArray(['status' => 'green', 'backup_status' => 'ok', 'last_backup_at' => '2026-12-12 01:00']);  // Jakarta
+
+    $send(['backup_status' => 'warning', 'last_backup_at' => '2026-12-11 18:00:00.000', 'backup_error' => 'mysqldump tidak ditemukan'])->assertOk();
+    $this->actingAs(editor(['hq.access']));
+    $row = dashboardNode($node);
+    expect($row['status'])->toBe('yellow')->and($row['backup_status'])->toBe('warning')
+        ->and($row['reasons'])->toContain('Backup database gagal: mysqldump tidak ditemukan');
+
+    $send(['backup_status' => 'broken'])->assertStatus(422);
+});
+
 it('sums today\'s sales per store from the pushed copies, without voided sales and other days', function () {
     $node = syncNode();
     $cashier = makeUser()->id;

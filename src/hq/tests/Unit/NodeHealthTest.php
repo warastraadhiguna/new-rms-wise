@@ -33,3 +33,13 @@ it('turns yellow for refused documents or a clock that is off, with the reasons'
     expect(NodeHealth::of($now, $now, 15, 0, 4 * 60 * 1000))->toBe(['status' => NodeHealth::GREEN, 'reasons' => []])
         ->and(NodeHealth::of(null, $now, 15, 0, null)['reasons'])->toBe(['Belum pernah tersambung ke pusat.']);
 });
+
+it('turns yellow on a failed or late daily backup, but not on a pending one', function () {
+    $now = CarbonImmutable::parse('2026-12-11 10:00:00', 'UTC');
+
+    expect(NodeHealth::of($now, $now, 15, 0, 0, 'warning', 'access denied'))
+        ->toBe(['status' => NodeHealth::YELLOW, 'reasons' => ['Backup database gagal: access denied']])
+        ->and(NodeHealth::of($now, $now, 15, 0, 0, 'warning')['reasons'])->toBe(['Backup database terlambat.'])
+        ->and(NodeHealth::of($now, $now, 15, 0, 0, 'pending')['status'])->toBe(NodeHealth::GREEN)
+        ->and(NodeHealth::of($now, $now, 15, 0, 0, 'ok')['status'])->toBe(NodeHealth::GREEN);
+});
